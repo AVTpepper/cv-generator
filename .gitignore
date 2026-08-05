@@ -1,0 +1,8 @@
+node_modules
+dist
+.firebase
+firebase-debug.log
+functions/lib
+.env
+.env.local
+*.log

@@ -1,0 +1,160 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
+import { collection, deleteDoc, doc, getDoc, onSnapshot, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { useAuth } from "../auth/AuthContext";
+import { db } from "../lib/firebase";
+import { isUnusedInitialDocument } from "../lib/documents";
+import type { Application, DocumentDraft, ImportChange, PersonalDetails, ProfileItem, Reminder, SourceCv, Track } from "../types";
+
+const EMPTY_DRAFT: DocumentDraft = {
+  id: "",
+  applicationId: "",
+  type: "cv",
+  language: "English",
+  title: "",
+  version: 1,
+  createdAt: "",
+  sections: []
+};
+const EMPTY_PERSONAL: PersonalDetails = { fullName: "", city: "", country: "", phone: "", email: "", linkedin: "", github: "", portfolio: "" };
+
+type Store = {
+  loading: boolean;
+  applications: Application[];
+  profileItems: ProfileItem[];
+  reminders: Reminder[];
+  tracks: Track[];
+  documents: DocumentDraft[];
+  personalDetails: PersonalDetails;
+  sourceCvs: SourceCv[];
+  importChanges: ImportChange[];
+  currentDraft: DocumentDraft;
+  addApplication: (application: Application) => Promise<void>;
+  updateApplication: (id: string, updates: Partial<Application>) => Promise<void>;
+  addProfileItem: (item: ProfileItem) => Promise<void>;
+  updateProfileItem: (item: ProfileItem) => Promise<void>;
+  deleteProfileItem: (id: string) => Promise<void>;
+  addTrack: (track: Track) => Promise<void>;
+  updateTrack: (track: Track) => Promise<void>;
+  savePersonalDetails: (details: PersonalDetails) => Promise<void>;
+  addSourceCv: (source: SourceCv) => Promise<void>;
+  deleteSourceCv: (id: string) => Promise<void>;
+  recordImportChange: (change: ImportChange) => Promise<void>;
+  undoImportChange: (change: ImportChange) => Promise<void>;
+  toggleReminder: (id: string) => Promise<void>;
+  updateDraft: (draft: DocumentDraft) => Promise<void>;
+  deleteDocument: (id: string) => Promise<void>;
+};
+
+const StoreContext = createContext<Store | null>(null);
+
+export function AppStoreProvider({ children }: PropsWithChildren) {
+  const { user, configured } = useAuth();
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [profileItems, setProfileItems] = useState<ProfileItem[]>([]);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [drafts, setDrafts] = useState<DocumentDraft[]>([]);
+  const [personalDetails, setPersonalDetails] = useState<PersonalDetails>(EMPTY_PERSONAL);
+  const [sourceCvs, setSourceCvs] = useState<SourceCv[]>([]);
+  const [importChanges, setImportChanges] = useState<ImportChange[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setApplications([]); setProfileItems([]); setReminders([]); setTracks([]); setDrafts([]); setPersonalDetails(EMPTY_PERSONAL); setSourceCvs([]); setImportChanges([]);
+    if (!configured || !db || !user) return;
+    setLoading(true);
+    const root = doc(db, "users", user.uid);
+    const publicAccountFields = { email: user.email ?? "", displayName: user.displayName ?? "", lastSeenAt: new Date().toISOString() };
+    void getDoc(root).then((snapshot) =>
+      snapshot.exists()
+        ? setDoc(
+            root,
+            snapshot.data().aiEnabled === undefined ? { ...publicAccountFields, aiEnabled: false } : publicAccountFields,
+            { merge: true }
+          )
+        : setDoc(root, { ...publicAccountFields, aiEnabled: false })
+    );
+    const subscriptions = [
+      onSnapshot(collection(root, "applications"), (snapshot) => { setApplications(snapshot.docs.map((item) => item.data() as Application)); setLoading(false); }),
+      onSnapshot(collection(root, "profileItems"), (snapshot) => setProfileItems(snapshot.docs.map((item) => item.data() as ProfileItem))),
+      onSnapshot(collection(root, "reminders"), (snapshot) => setReminders(snapshot.docs.map((item) => item.data() as Reminder))),
+      onSnapshot(collection(root, "tracks"), (snapshot) => setTracks(snapshot.docs.map((item) => item.data() as Track))),
+      onSnapshot(doc(root, "settings", "personal"), (snapshot) => setPersonalDetails(snapshot.exists() ? { ...EMPTY_PERSONAL, ...snapshot.data() } as PersonalDetails : EMPTY_PERSONAL)),
+      onSnapshot(collection(root, "sourceCvs"), (snapshot) => setSourceCvs(snapshot.docs.map((item) => item.data() as SourceCv).sort((a, b) => b.createdAt.localeCompare(a.createdAt)))),
+      onSnapshot(collection(root, "importChanges"), (snapshot) => setImportChanges(snapshot.docs.map((item) => item.data() as ImportChange).sort((a, b) => b.createdAt.localeCompare(a.createdAt)))),
+      onSnapshot(collection(root, "documents"), (snapshot) => setDrafts(
+        snapshot.docs.map((item) => item.data() as DocumentDraft).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      ))
+    ];
+    return () => subscriptions.forEach((unsubscribe) => unsubscribe());
+  }, [configured, user]);
+
+  const ownedCollection = useCallback((name: string) => {
+    if (!db || !user) throw new Error("You must be signed in to change data.");
+    return collection(doc(db, "users", user.uid), name);
+  }, [user]);
+  const value = useMemo<Store>(() => ({
+    loading,
+    applications,
+    profileItems,
+    reminders,
+    tracks,
+    documents: drafts,
+    personalDetails,
+    sourceCvs,
+    importChanges,
+    currentDraft: drafts[0] ?? EMPTY_DRAFT,
+    addApplication: async (application) => { await setDoc(doc(ownedCollection("applications"), application.id), application); },
+    updateApplication: async (id, updates) => {
+      const submittedDocumentIds = updates.submittedDocumentIds;
+      if (db && updates.status === "Applied" && submittedDocumentIds) {
+        const batch = writeBatch(db);
+        batch.update(doc(ownedCollection("applications"), id), updates);
+        drafts
+          .filter((draft) => isUnusedInitialDocument(draft, id, submittedDocumentIds))
+          .forEach((draft) => batch.delete(doc(ownedCollection("documents"), draft.id)));
+        await batch.commit();
+        return;
+      }
+      await updateDoc(doc(ownedCollection("applications"), id), updates);
+    },
+    addProfileItem: async (item) => { await setDoc(doc(ownedCollection("profileItems"), item.id), item); },
+    updateProfileItem: async (item) => { await setDoc(doc(ownedCollection("profileItems"), item.id), item); },
+    deleteProfileItem: async (id) => { await deleteDoc(doc(ownedCollection("profileItems"), id)); },
+    addTrack: async (track) => { await setDoc(doc(ownedCollection("tracks"), track.id), track); },
+    updateTrack: async (track) => { await setDoc(doc(ownedCollection("tracks"), track.id), track); },
+    savePersonalDetails: async (details) => { await setDoc(doc(ownedCollection("settings"), "personal"), details); },
+    addSourceCv: async (source) => { await setDoc(doc(ownedCollection("sourceCvs"), source.id), source); },
+    deleteSourceCv: async (id) => { await deleteDoc(doc(ownedCollection("sourceCvs"), id)); },
+    recordImportChange: async (change) => {
+      const savedChange = change.before ? change : {
+        id: change.id, trackId: change.trackId, itemId: change.itemId,
+        action: change.action, after: change.after, createdAt: change.createdAt
+      };
+      await setDoc(doc(ownedCollection("importChanges"), change.id), savedChange);
+    },
+    undoImportChange: async (change) => {
+      const itemRef = doc(ownedCollection("profileItems"), change.itemId);
+      if (change.before) await setDoc(itemRef, change.before);
+      else await deleteDoc(itemRef);
+      await deleteDoc(doc(ownedCollection("importChanges"), change.id));
+    },
+    toggleReminder: async (id) => {
+      const reminder = reminders.find((item) => item.id === id);
+      if (reminder) await updateDoc(doc(ownedCollection("reminders"), id), { done: !reminder.done });
+    },
+    updateDraft: async (draft) => {
+      const saved = { ...draft, id: draft.id || crypto.randomUUID(), createdAt: draft.createdAt || new Date().toISOString() };
+      setDrafts((items) => [saved, ...items.filter((item) => item.id !== saved.id)]);
+      await setDoc(doc(ownedCollection("documents"), saved.id), saved);
+    },
+    deleteDocument: async (id) => { await deleteDoc(doc(ownedCollection("documents"), id)); }
+  }), [loading, applications, profileItems, reminders, tracks, drafts, personalDetails, sourceCvs, importChanges, ownedCollection]);
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+}
+
+export function useAppStore() {
+  const value = useContext(StoreContext);
+  if (!value) throw new Error("useAppStore must be used inside AppStoreProvider");
+  return value;
+}

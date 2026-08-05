@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owns(uid) { return signedIn() && request.auth.uid == uid; }
+    match /users/{uid} {
+      allow read: if owns(uid);
+      allow create: if owns(uid)
+        && request.resource.data.keys().hasOnly(['email', 'displayName', 'lastSeenAt', 'aiEnabled'])
+        && request.resource.data.aiEnabled == false;
+      allow update: if owns(uid)
+        && (
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['email', 'displayName', 'lastSeenAt'])
+          || (
+            !resource.data.keys().hasAny(['aiEnabled'])
+            && request.resource.data.aiEnabled == false
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['email', 'displayName', 'lastSeenAt', 'aiEnabled'])
+          )
+        );
+      allow delete: if false;
+
+      match /applications/{id} {
+        allow read: if owns(uid);
+        allow create, update: if owns(uid) && request.resource.data.id == id;
+        allow delete: if owns(uid);
+      }
+      match /profileItems/{id} {
+        allow read: if owns(uid);
+        allow create, update: if owns(uid) && request.resource.data.id == id;
+        allow delete: if owns(uid);
+      }
+      match /tracks/{id} {
+        allow read: if owns(uid);
+        allow create, update: if owns(uid) && request.resource.data.id == id;
+        allow delete: if owns(uid);
+      }
+      match /sourceCvs/{id} {
+        allow read: if owns(uid);
+        allow create, update: if owns(uid) && request.resource.data.id == id;
+        allow delete: if owns(uid);
+      }
+      match /importChanges/{id} {
+        allow read: if owns(uid);
+        allow create, update: if owns(uid) && request.resource.data.id == id;
+        allow delete: if owns(uid);
+      }
+      match /documents/{id} {
+        allow read: if owns(uid);
+        allow create, update: if owns(uid) && request.resource.data.id == id;
+        allow delete: if owns(uid);
+      }
+      match /reminders/{id} {
+        allow read: if owns(uid);
+        allow create, update: if owns(uid) && request.resource.data.id == id;
+        allow delete: if owns(uid);
+      }
+      match /answerLibrary/{id} {
+        allow read: if owns(uid);
+        allow create, update: if owns(uid) && request.resource.data.id == id;
+        allow delete: if owns(uid);
+      }
+      match /settings/{id} {
+        allow read: if owns(uid);
+        allow write: if owns(uid);
+      }
+      match /usage/{id} {
+        allow read: if owns(uid);
+        allow write: if false;
+      }
+      match /{document=**} { allow read, write: if false; }
+    }
+  }
+}
