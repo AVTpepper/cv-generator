@@ -5,7 +5,7 @@ import {
 } from "@mui/material";
 import {
   DashboardRounded, WorkOutlineRounded, PersonOutlineRounded, DescriptionOutlined,
-  SettingsOutlined, MenuRounded, AutoAwesomeRounded
+  SettingsOutlined, MenuRounded, AutoAwesomeRounded, FilterAltOutlined
 } from "@mui/icons-material";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
@@ -14,6 +14,7 @@ const drawerWidth = 248;
 const nav = [
   { label: "Dashboard", path: "/", icon: <DashboardRounded /> },
   { label: "Applications", path: "/applications", icon: <WorkOutlineRounded /> },
+  { label: "Explore", path: "/explore", icon: <FilterAltOutlined /> },
   { label: "Master profile", path: "/profile", icon: <PersonOutlineRounded /> },
   { label: "Documents", path: "/documents", icon: <DescriptionOutlined /> },
   { label: "Settings", path: "/settings", icon: <SettingsOutlined /> }

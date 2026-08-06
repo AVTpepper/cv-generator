@@ -7,6 +7,7 @@ import { Profile } from "./pages/Profile";
 import { Documents } from "./pages/Documents";
 import { Settings } from "./pages/Settings";
 import { Login } from "./pages/Login";
+import { ApplicationExplorer } from "./pages/ApplicationExplorer";
 import { ProtectedRoute } from "./auth/ProtectedRoute";
 
 export function App() {
@@ -17,6 +18,7 @@ export function App() {
         <Route element={<AppShell />}>
           <Route index element={<Dashboard />} />
           <Route path="applications" element={<Applications />} />
+          <Route path="explore" element={<ApplicationExplorer />} />
           <Route path="applications/new" element={<NewApplication />} />
           <Route path="profile" element={<Profile />} />
           <Route path="documents" element={<Documents />} />
