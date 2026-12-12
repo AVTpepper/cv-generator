@@ -8,6 +8,7 @@ import { Documents } from "./pages/Documents";
 import { Settings } from "./pages/Settings";
 import { Login } from "./pages/Login";
 import { ApplicationExplorer } from "./pages/ApplicationExplorer";
+import { DiscoverJobs } from "./pages/DiscoverJobs";
 import { ProtectedRoute } from "./auth/ProtectedRoute";
 
 export function App() {
@@ -19,6 +20,7 @@ export function App() {
           <Route index element={<Dashboard />} />
           <Route path="applications" element={<Applications />} />
           <Route path="explore" element={<ApplicationExplorer />} />
+          <Route path="discover" element={<DiscoverJobs />} />
           <Route path="applications/new" element={<NewApplication />} />
           <Route path="profile" element={<Profile />} />
           <Route path="documents" element={<Documents />} />
