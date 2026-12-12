@@ -133,7 +133,7 @@ Use **Discover Jobs → Import suggestions** to review and save a shortlist of u
 ]
 ```
 
-Saving adds the new listings to the signed-in user's existing tracker under **Job added**, keeping the original listing, deadline, and any private notes. Existing links (ignoring common tracking parameters) are skipped, not updated. This does not fetch advert text, invoke AI, send email, or submit applications. Do not commit personal shortlists into the repository.
+Saving adds the new listings to the signed-in user's existing tracker under **Job added**, keeping the original listing, deadline, and any private notes. Existing links (ignoring common tracking parameters) are skipped, not updated. This does not fetch advert text, invoke AI, send email, or submit applications. To add a single lead by hand, open **New Application → Job details, URL or save only → Save without analysis**. Do not commit personal shortlists into the repository.
 
 
 ## Data protection
