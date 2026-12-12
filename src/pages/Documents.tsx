@@ -39,7 +39,10 @@ export function Documents() {
   );
   const [applicationId, setApplicationId] = useState("");
   const [docType, setDocType] = useState<typeof currentDraft.type>("cv");
-  const [language, setLanguage] = useState<Language>("English");
+  const [language, setLanguage] = useState<Language>(() =>
+    languages.find((item) => item === searchParams.get("language")) ?? "English"
+  );
+  const waitForDraftApplication = useRef(searchParams.get("from") === "quick-draft");
   const [applicationQuestions, setApplicationQuestions] = useState([""]);
   const [generating, setGenerating] = useState(false);
   const [generationProgress, setGenerationProgress] = useState(0);
@@ -70,8 +73,12 @@ export function Documents() {
   useEffect(() => {
     if (applicationId && studioApplications.some((application) => application.id === applicationId)) return;
     const requestedId = searchParams.get("applicationId");
-    if (requestedId && studioApplications.some((application) => application.id === requestedId)) setApplicationId(requestedId);
-    else setApplicationId(studioApplications[0]?.id ?? "");
+    if (requestedId && studioApplications.some((application) => application.id === requestedId)) {
+      waitForDraftApplication.current = false;
+      setApplicationId(requestedId);
+    } else if (!waitForDraftApplication.current || !requestedId) {
+      setApplicationId(studioApplications[0]?.id ?? "");
+    }
   }, [applicationId, searchParams, studioApplications]);
   useEffect(() => {
     const application = applications.find((candidate) => candidate.id === applicationId);
@@ -381,6 +388,7 @@ export function Documents() {
       {workspaceTab === "studio" ? <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, lg: 6 }}><Card><CardContent sx={{ p: 3 }}>
           <TextField id="document-application" name="applicationId" select fullWidth label="Application" value={applicationId} onChange={(event) => {
+            waitForDraftApplication.current = false;
             setDirty(false); setPreviewedVersion(null); setApplicationId(event.target.value);
           }} sx={{ mb: 1.5 }}
             helperText={studioApplications.length ? "Only applications still being prepared appear here." : "Add a job, or move an application back to preparation, to generate documents."}>

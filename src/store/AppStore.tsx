@@ -29,6 +29,7 @@ type Store = {
   importChanges: ImportChange[];
   currentDraft: DocumentDraft;
   addApplication: (application: Application) => Promise<void>;
+  addApplicationWithDrafts: (application: Application, pair: DocumentDraft[]) => Promise<void>;
   updateApplication: (id: string, updates: Partial<Application>) => Promise<void>;
   addProfileItem: (item: ProfileItem) => Promise<void>;
   updateProfileItem: (item: ProfileItem) => Promise<void>;
@@ -105,6 +106,16 @@ export function AppStoreProvider({ children }: PropsWithChildren) {
     importChanges,
     currentDraft: drafts[0] ?? EMPTY_DRAFT,
     addApplication: async (application) => { await setDoc(doc(ownedCollection("applications"), application.id), application); },
+    addApplicationWithDrafts: async (application, pair) => {
+      if (!db) throw new Error("You must be signed in to change data.");
+      const batch = writeBatch(db);
+      batch.set(doc(ownedCollection("applications"), application.id), application);
+      for (const draft of pair) {
+        const saved = Object.fromEntries(Object.entries(draft).filter(([, value]) => value !== undefined));
+        batch.set(doc(ownedCollection("documents"), draft.id), saved);
+      }
+      await batch.commit();
+    },
     updateApplication: async (id, updates) => {
       const submittedDocumentIds = updates.submittedDocumentIds;
       if (db && updates.status === "Applied" && submittedDocumentIds) {

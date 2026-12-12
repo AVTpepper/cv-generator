@@ -1,4 +1,4 @@
-import type { Application, DocumentDraft, PersonalDetails, ProfileItem, Track } from "../types";
+import type { Application, DocumentDraft, Language, PersonalDetails, ProfileItem, Track } from "../types";
 import { callAi } from "./ai";
 import { cleanDocumentText, cleanSectionContent } from "./documentText";
 
@@ -11,7 +11,9 @@ export async function generateInitialDocument({
   profileItems,
   tracks,
   personalDetails,
-  candidateName
+  candidateName,
+  language = "English",
+  omitPersonalContact = false
 }: {
   application: Application;
   type: "cv" | "coverLetter";
@@ -19,6 +21,8 @@ export async function generateInitialDocument({
   tracks: Track[];
   personalDetails: PersonalDetails;
   candidateName: string;
+  language?: Language;
+  omitPersonalContact?: boolean;
 }): Promise<DocumentDraft> {
   const track = tracks.find((item) => item.id === application.trackId);
   const links = {
@@ -31,12 +35,13 @@ export async function generateInitialDocument({
     "generateDocument",
     {
       type,
-      language: "English",
+      language,
       job: { company: application.company, role: application.role, description: application.description },
       profileItems,
       selectedTrackId: application.trackId,
-      personalDetails,
-      trackSettings: track
+      ...(!omitPersonalContact ? { personalDetails, trackSettings: track } : {
+        trackSettings: { approvedTitles: track?.approvedTitles, writingGuidance: track?.writingGuidance }
+      })
     }
   );
   const title = normalizeDocumentText(result.data.title);
@@ -53,7 +58,7 @@ export async function generateInitialDocument({
     id: crypto.randomUUID(),
     applicationId: application.id,
     type,
-    language: "English",
+    language,
     title,
     candidateName,
     fileName: [
