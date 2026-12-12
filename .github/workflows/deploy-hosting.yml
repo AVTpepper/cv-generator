@@ -1,0 +1,157 @@
+name: Deploy Career Canvas Hosting
+run-name: Deploy Career Canvas Hosting by @${{ github.actor }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      production_sha:
+        description: Full, reviewed main commit SHA to deploy
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: career-canvas-hosting-production
+  cancel-in-progress: false
+
+jobs:
+  verify-and-build:
+    if: >-
+      github.repository == 'AVTpepper/cv-generator' &&
+      github.repository_id == '1324131031' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '94068668' &&
+      github.run_attempt == 1 &&
+      inputs.production_sha == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the approved revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Test
+        run: |
+          npm ci
+          npm run lint
+          npm test
+      - name: Build with the existing Firebase public Web App configuration
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --max-time 20 \
+            https://cv-generator-pepper.web.app/__/firebase/init.json \
+            -o "$RUNNER_TEMP/career-canvas-firebase.json"
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { readFileSync, writeFileSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
+
+          const c = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/career-canvas-firebase.json", "utf8"));
+          assert.equal(c.projectId, "cv-generator-pepper");
+          assert.equal(c.authDomain, "cv-generator-pepper.firebaseapp.com");
+          assert.equal(c.storageBucket, "cv-generator-pepper.firebasestorage.app");
+          assert.equal(c.messagingSenderId, "672053448298");
+          assert.equal(c.appId, "1:672053448298:web:af3ebe06408ea536934413");
+          assert.equal(typeof c.apiKey, "string", "The Firebase web API key is missing");
+          assert.ok(/^AIza[\w-]{25,}$/.test(c.apiKey), "The Firebase web API key format is invalid");
+          execFileSync("npm", ["run", "build"], { stdio: "inherit", env: {
+            ...process.env,
+            VITE_FIREBASE_API_KEY: c.apiKey,
+            VITE_FIREBASE_AUTH_DOMAIN: c.authDomain,
+            VITE_FIREBASE_PROJECT_ID: c.projectId,
+            VITE_FIREBASE_STORAGE_BUCKET: c.storageBucket,
+            VITE_FIREBASE_MESSAGING_SENDER_ID: c.messagingSenderId,
+            VITE_FIREBASE_APP_ID: c.appId
+          } });
+          const release = process.env.RUNNER_TEMP + "/career-canvas-release";
+          execFileSync("mkdir", ["-p", release]);
+          execFileSync("cp", ["-R", "dist", release]);
+          writeFileSync(release + "/career-canvas-release-sha", process.env.GITHUB_SHA);
+          JS
+      - name: Upload the tested Hosting build
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: career-canvas-hosting-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/career-canvas-release/
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: verify-and-build
+    if: >-
+      github.repository == 'AVTpepper/cv-generator' &&
+      github.repository_id == '1324131031' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '94068668' &&
+      github.run_attempt == 1 &&
+      inputs.production_sha == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: career-canvas-production
+      url: https://cv-generator-pepper.web.app
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout the approved revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Download this run's tested Hosting build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: career-canvas-hosting-${{ github.sha }}
+          path: ${{ runner.temp }}/career-canvas-payload
+      - name: Validate release, identity configuration and Hosting-only target
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIF_PROVIDER: ${{ vars.CAREER_CANVAS_WIF_PROVIDER }}
+          DEPLOY_SERVICE_ACCOUNT: ${{ vars.CAREER_CANVAS_DEPLOY_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]] ||
+            { echo "::error::main changed; select the new SHA and start a fresh review."; exit 1; }
+          [[ "$WIF_PROVIDER" =~ ^projects/672053448298/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+$ ]] ||
+            { echo "::error::Set CAREER_CANVAS_WIF_PROVIDER for cv-generator-pepper."; exit 1; }
+          [[ "$DEPLOY_SERVICE_ACCOUNT" == "github-hosting-deploy@cv-generator-pepper.iam.gserviceaccount.com" ]] ||
+            { echo "::error::Set CAREER_CANVAS_DEPLOY_SERVICE_ACCOUNT to the scoped Hosting deploy identity."; exit 1; }
+          release="$RUNNER_TEMP/career-canvas-payload"
+          test "$(cat "$release/career-canvas-release-sha")" = "$GITHUB_SHA"
+          test -s "$release/dist/index.html"
+          if [[ -n "$(find "$release/dist" -type l -print -quit)" ]]; then
+            echo "::error::Unexpected symbolic link in Hosting payload."; exit 1
+          fi
+          cat > "$release/firebase.json" <<'JSON'
+          {
+            "hosting": {
+              "site": "cv-generator-pepper",
+              "public": "dist",
+              "ignore": ["**/.*", "**/node_modules/**"],
+              "rewrites": [{"source": "**", "destination": "/index.html"}]
+            }
+          }
+          JSON
+      - name: Authenticate to Career Canvas with short-lived Google credentials
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: cv-generator-pepper
+          workload_identity_provider: ${{ vars.CAREER_CANVAS_WIF_PROVIDER }}
+          service_account: ${{ vars.CAREER_CANVAS_DEPLOY_SERVICE_ACCOUNT }}
+      - name: Deploy only Firebase Hosting
+        working-directory: ${{ runner.temp }}/career-canvas-payload
+        run: npm exec --yes --package=firebase-tools@15.38.1 -- firebase deploy --only hosting --project cv-generator-pepper --config firebase.json --non-interactive
