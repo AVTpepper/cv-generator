@@ -6,7 +6,7 @@ Deployment is manual and limited to Firebase Hosting for **cv-generator-pepper**
 
 Use only project ID `cv-generator-pepper`, project number `672053448298`. Do not reuse the Portfolio or Matchvalue deploy identities. See Google's [Workload Identity Federation instructions](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines).
 
-1. Create (or verify) the dedicated, keyless service account `github-hosting-deploy@cv-generator-pepper.iam.gserviceaccount.com`. Grant it Firebase Hosting Admin (`roles/firebasehosting.admin`) in this project only. Do not grant Owner, Editor, or backend access and do not generate or upload a key.
+1. Create (or verify) the dedicated, keyless service account `github-hosting-deploy@cv-generator-pepper.iam.gserviceaccount.com`. Grant it [Firebase Hosting Admin (`roles/firebasehosting.admin`) and API Keys Viewer (`roles/serviceusage.apiKeysViewer`)](https://firebase.google.com/docs/projects/iam/roles-predefined-product#hosting) in this project only. Firebase requires the second, read-only role for Firebase CLI deployments. Do not grant Owner, Editor, or backend access and do not generate or upload a key.
 2. In Google Cloud IAM, create a dedicated Workload Identity pool and OIDC provider. Set issuer to `https://token.actions.githubusercontent.com`, use the default audience, map `google.subject=assertion.sub` and `attribute.repository_id=assertion.repository_id`, and require this attribute condition:
 
    ```text
