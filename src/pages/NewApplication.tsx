@@ -60,7 +60,7 @@ export function NewApplication() {
       setQuickStatus("Saving both private drafts…");
       await addApplicationWithDrafts(result.application, result.documents);
       retrySave.current = null;
-      navigate(`/documents?applicationId=${encodeURIComponent(result.application.id)}&language=${encodeURIComponent(language)}`);
+      navigate(`/documents?applicationId=${encodeURIComponent(result.application.id)}&language=${encodeURIComponent(language)}&from=quick-draft`);
     } catch (reason) {
       setExtractError(friendlyError(reason, "The drafts could not be prepared. Your job text is still here; try again."));
     } finally { draftInFlight.current = false; setQuickStatus(""); }

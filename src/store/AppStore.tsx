@@ -115,8 +115,6 @@ export function AppStoreProvider({ children }: PropsWithChildren) {
         batch.set(doc(ownedCollection("documents"), draft.id), saved);
       }
       await batch.commit();
-      setApplications((items) => [application, ...items.filter((item) => item.id !== application.id)]);
-      setDrafts((items) => [...pair, ...items.filter((item) => !pair.some((draft) => draft.id === item.id))]);
     },
     updateApplication: async (id, updates) => {
       const submittedDocumentIds = updates.submittedDocumentIds;
