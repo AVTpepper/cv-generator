@@ -9,6 +9,7 @@ A multilingual CV generator and application tracker for Sweden, Denmark, Norway,
 - Master profile with multi-track experience, education, skills, projects, and certifications
 - CV/PDF and LinkedIn export import workflow foundation
 - Job entry from pasted adverts or URL extraction
+- Discover Jobs: official Platsbanken Malmö and remote searches, plus direct links to Jobindex, LinkedIn, NAV, Arbeidstilsynet and employer careers pages
 - Kanban and table application tracking
 - Explicit English, Swedish, Danish, or Norwegian output selection
 - Structured CV editor, A4 preview, three black-and-white templates, and PDF download
@@ -111,6 +112,12 @@ An item may include several `trackIds`; transferable skills can therefore belong
 ## Import behavior
 
 Supported intake is an existing PDF CV, a LinkedIn PDF/data export, pasted text, or the manual profile form. Direct LinkedIn scraping is deliberately excluded. URL extraction may be blocked by a job site, so the interface always offers pasted text as the dependable fallback.
+
+## Discover Jobs
+
+The authenticated app offers in-app public results from [Arbetsförmedlingen JobSearch](https://data.arbetsformedlingen.se/dataservice/jobsearch/), which can be searched directly from the browser. Queries send only the entered keywords and geographical or remote filter, without cookies or profile data. The remote flag can include hybrid work. Opening an advert does not save it, and choosing Prepare application only prefills the form, without invoking AI or submitting an application.
+
+Jobindex Denmark, LinkedIn, NAV Arbeidsplassen, Arbeidstilsynet, Workindenmark and employer careers are external sources and not scraped or presented as in-app results. Open a source and paste the listing to prepare an application.
 
 ## Data protection
 

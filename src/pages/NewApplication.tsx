@@ -2,12 +2,13 @@ import { useRef, useState } from "react";
 import { Alert, Box, Button, Card, CardContent, Checkbox, Collapse, FormControlLabel, Grid, LinearProgress, MenuItem, Typography } from "@mui/material";
 import { TextField } from "../components/AccessibleTextField";
 import { AutoAwesomeRounded, LinkRounded } from "@mui/icons-material";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { useAppStore } from "../store/AppStore";
 import { callAi } from "../lib/ai";
 import { friendlyError } from "../lib/errors";
 import { useAuth } from "../auth/AuthContext";
+import type { FoundJob } from "../lib/jobDiscovery";
 import { prepareApplication, type QuickJob } from "../lib/quickApplication";
 import type { JobAnalysis, Language } from "../types";
 
@@ -17,15 +18,17 @@ export function NewApplication() {
   const { addApplication, addApplicationWithDrafts, tracks, profileItems, personalDetails } = useAppStore();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const discoveredJob = (useLocation().state as { discoveredJob?: FoundJob } | null)?.discoveredJob;
   const [extracting, setExtracting] = useState(false);
   const [extractProgress, setExtractProgress] = useState(0);
   const [extractStatus, setExtractStatus] = useState("");
   const [extractError, setExtractError] = useState("");
   const [jobAnalysis, setJobAnalysis] = useState<JobAnalysis | undefined>();
-  const [form, setForm] = useState<QuickJob>({
-    company: "", role: "", location: "", url: "", description: "", trackId: "", deadline: "",
-    contactInfo: "", applicationInstructions: "", requiresCoverLetter: false
-  });
+  const [form, setForm] = useState<QuickJob>(() => ({
+    company: discoveredJob?.company ?? "", role: discoveredJob?.role ?? "", location: discoveredJob?.location ?? "",
+    url: discoveredJob?.url ?? "", description: discoveredJob?.description.slice(0, 60_000) ?? "", trackId: "",
+    deadline: discoveredJob?.deadline ?? "", contactInfo: "", applicationInstructions: "", requiresCoverLetter: false
+  }));
   const update = (key: string, value: string) => setForm((old) => ({ ...old, [key]: value }));
   const [language, setLanguage] = useState<Language>("English");
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -138,6 +141,10 @@ export function NewApplication() {
       <PageHeader eyebrow="New opportunity" title="Start an application" subtitle="Paste the advert and create two private drafts to review before you apply." />
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, lg: 8 }}><Card><CardContent sx={{ p: { xs: 2, sm: 4 } }}>
+          {discoveredJob && <Alert severity="info" sx={{ mb: 2 }}>
+            {discoveredJob.description ? "Advert imported from Platsbanken. Check the original advert for application instructions." : "Platsbanken did not include the full text. Paste it from the original advert before drafting."}{" "}
+            <Button href={discoveredJob.url} target="_blank" rel="noreferrer" size="small">Original advert</Button>
+          </Alert>}
           <TextField id="job-description" name="jobDescription" autoComplete="off" label="Job description" multiline minRows={7} fullWidth disabled={busy}
             value={form.description} onChange={(e) => update("description", e.target.value)} />
           <Grid container spacing={2} sx={{ my: 2 }}>
