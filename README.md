@@ -119,6 +119,23 @@ The authenticated app offers in-app public results from [Arbetsförmedlingen Job
 
 Jobindex Denmark, LinkedIn, NAV Arbeidsplassen, Arbeidstilsynet, Workindenmark and employer careers are external sources and not scraped or presented as in-app results. Open a source and paste the listing to prepare an application.
 
+Use **Discover Jobs → Import suggestions** to review and save a shortlist of up to 25 items for one career track at a time. Paste a JSON array with `role`, `company`, and `url` (the original HTTPS listing). Optional fields are `location`, `deadline` (YYYY-MM-DD), `description`, `notes`, `contactInfo`, `applicationInstructions`, and boolean `requiresCoverLetter`.
+
+```json
+[
+  {
+    "role": "Illustrator",
+    "company": "Example Studio",
+    "location": "Remote",
+    "url": "https://example.com/jobs/123",
+    "notes": "Check the portfolio requirement."
+  }
+]
+```
+
+Saving adds the new listings to the signed-in user's existing tracker under **Job added**, keeping the original listing, deadline, and any private notes. Existing links (ignoring common tracking parameters) are skipped, not updated. This does not fetch advert text, invoke AI, send email, or submit applications. To add a single lead by hand, open **New Application → Job details, URL or save only → Save without analysis**. Do not commit personal shortlists into the repository.
+
+
 ## Data protection
 
 - User documents are private by default.

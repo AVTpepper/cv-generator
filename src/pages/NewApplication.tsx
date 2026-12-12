@@ -9,6 +9,7 @@ import { callAi } from "../lib/ai";
 import { friendlyError } from "../lib/errors";
 import { useAuth } from "../auth/AuthContext";
 import type { FoundJob } from "../lib/jobDiscovery";
+import { suggestionUrl } from "../lib/jobSuggestions";
 import { prepareApplication, type QuickJob } from "../lib/quickApplication";
 import type { JobAnalysis, Language } from "../types";
 
@@ -34,6 +35,7 @@ export function NewApplication() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [quickStatus, setQuickStatus] = useState("");
   const draftRequestId = useRef("");
+  const manualSaveId = useRef("");
   const draftInFlight = useRef(false);
   const retrySave = useRef<{ key: string; bundle: Extract<Awaited<ReturnType<typeof prepareApplication>>, { kind: "ready" }> } | null>(null);
   const trackId = form.trackId || (tracks.length === 1 ? tracks[0].id : "");
@@ -109,6 +111,34 @@ export function NewApplication() {
     }).catch((reason) => setExtractError(friendlyError(reason, "The job listing could not be extracted. Paste its text instead or try again.")))
       .finally(() => { window.clearInterval(progressTimer); setExtracting(false); });
   };
+  const manualReady = Boolean(form.company.trim() && form.role.trim() && trackId && pasteLength <= 60_000);
+  async function saveWithoutAnalysis() {
+    if (busy || draftInFlight.current || !manualReady) return;
+    const url = form.url.trim() ? suggestionUrl(form.url) : "";
+    if (form.url.trim() && !url) {
+      setExtractError("Use a direct HTTPS job listing URL or leave the link blank.");
+      return;
+    }
+    draftInFlight.current = true;
+    manualSaveId.current ||= crypto.randomUUID();
+    setExtractError("");
+    setQuickStatus("Saving the job to your private tracker…");
+    const createdAt = new Date().toISOString();
+    try {
+      await addApplication({
+        ...form, id: manualSaveId.current, trackId, url,
+        company: form.company.trim(), role: form.role.trim(),
+        status: "Job added", createdAt, statusChangedAt: createdAt,
+        statusHistory: [{ status: "Job added", changedAt: createdAt }]
+      });
+      navigate("/applications");
+    } catch (reason) {
+      setExtractError(friendlyError(reason, "The job could not be saved. Your details are still here; try again."));
+    } finally {
+      draftInFlight.current = false;
+      setQuickStatus("");
+    }
+  }
   const submit = () => {
     setExtracting(true); setExtractError(""); setExtractStatus("Analyzing what the employer actually needs…"); setExtractProgress(25);
     void Promise.all([
@@ -193,7 +223,13 @@ export function NewApplication() {
               label="This application requires a cover letter" /></Grid>
           </Grid>
           {jobAnalysis && <Alert severity="success" sx={{ mt: 2 }}>Employer need identified: {jobAnalysis.employerProblem}</Alert>}
-          <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 3 }}><Button disabled={busy || !form.company.trim() || !form.role.trim() || !trackId || pasteLength < 20 || pasteLength > 60000} variant="outlined" onClick={submit}>Analyze &amp; save job only</Button></Box>
+          <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 2 }}>
+            You can save the company, role and career track without an advert. Saving without analysis does not use AI or contact the employer.
+          </Typography>
+          <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 1, mt: 1 }}>
+            <Button disabled={busy || !manualReady || pasteLength < 20} variant="outlined" onClick={submit}>Analyze &amp; save job only</Button>
+            <Button disabled={busy || !manualReady} variant="contained" onClick={() => void saveWithoutAnalysis()}>Save without analysis</Button>
+          </Box>
           </Collapse>
         </CardContent></Card></Grid>
         <Grid size={{ xs: 12, lg: 4 }}><Card><CardContent sx={{ p: 3 }}>

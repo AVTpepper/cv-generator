@@ -31,6 +31,7 @@ function open() {
   render(<MemoryRouter initialEntries={["/applications/new"]}><Routes>
     <Route path="/applications/new" element={<NewApplication />} />
     <Route path="/documents" element={<ReviewRoute />} />
+    <Route path="/applications" element={<h1>Application tracker</h1>} />
   </Routes></MemoryRouter>);
   fireEvent.change(screen.getByRole("textbox", { name: "Job description" }), { target: { value: listing } });
   return screen.getByRole("button", { name: "Draft CV & cover letter" });
@@ -101,6 +102,29 @@ describe("New application shortcut", () => {
     fireEvent.click(submit);
     await screen.findByRole("heading", { name: /Review route/ });
     expect(store.addApplicationWithDrafts).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a minimal tracked lead without contacting AI, and retries with the same record ID", async () => {
+    store.addApplication.mockResolvedValue(undefined).mockRejectedValueOnce(new Error("Connection interrupted"));
+    open();
+    fireEvent.change(screen.getByRole("textbox", { name: "Job description" }), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Job details, URL or save only" }));
+    const save = screen.getByRole("button", { name: "Save without analysis" });
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "Company" }), { target: { value: "Example school" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Role (English)" }), { target: { value: "Mathematics teacher" } });
+    fireEvent.click(save);
+    await screen.findByRole("alert");
+    fireEvent.click(save);
+    await screen.findByRole("heading", { name: "Application tracker" });
+    expect(callAi).not.toHaveBeenCalled();
+    expect(store.addApplicationWithDrafts).not.toHaveBeenCalled();
+    expect(store.addApplication).toHaveBeenCalledTimes(2);
+    const [first, second] = store.addApplication.mock.calls;
+    expect(first[0].id).toBe(second[0].id);
+    expect(second[0]).toMatchObject({
+      company: "Example school", role: "Mathematics teacher", status: "Job added", description: "", trackId: "teaching"
+    });
   });
 
   it("reuses record IDs if saving needs a retry", async () => {
