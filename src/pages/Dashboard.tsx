@@ -2,12 +2,13 @@ import { Box, Button, Card, CardContent, Checkbox, Chip, Grid, Stack, Typography
 import { AddRounded, ArrowForwardRounded, CalendarMonthRounded } from "@mui/icons-material";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
+import { NextActions } from "../components/NextActions";
 import { StatusChip } from "../components/StatusChip";
 import { useAppStore } from "../store/AppStore";
 import { useAuth } from "../auth/AuthContext";
 
 export function Dashboard() {
-  const { applications, reminders, toggleReminder } = useAppStore();
+  const { applications, reminders, tracks, toggleReminder } = useAppStore();
   const { user } = useAuth();
   const firstName = user?.displayName?.split(" ")[0] || "there";
   const active = applications.filter((a) => !["Rejected", "Withdrawn"].includes(a.status)).length;
@@ -17,6 +18,9 @@ export function Dashboard() {
       <PageHeader eyebrow={new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} title={`Hello, ${firstName}`} subtitle="A focused overview of your search—and what deserves attention next."
         action={<Button component={Link} to="/applications/new" variant="contained" startIcon={<AddRounded />}>Add job</Button>} />
       <Grid container spacing={2.5}>
+        <Grid size={12}>
+          <NextActions applications={applications} reminders={reminders} tracks={tracks} />
+        </Grid>
         {[
           { label: "Active applications", value: active, note: `${applications.length} total` },
           { label: "Interviews", value: interviews, note: "Keep the momentum" },
@@ -53,7 +57,7 @@ export function Dashboard() {
         <Grid size={{ xs: 12, lg: 4 }}>
           <Stack spacing={2.5}>
             <Card><CardContent sx={{ p: 3 }}>
-              <Typography variant="h6" fontWeight={750}>Coming up</Typography>
+              <Typography id="application-reminders" tabIndex={-1} component="h2" variant="h6" fontWeight={750}>Reminders</Typography>
               <Stack spacing={1.5} sx={{ mt: 2 }}>
                 {reminders.map((reminder) => (
                   <Box key={reminder.id} sx={{ display: "flex", gap: .5, alignItems: "flex-start" }}>
