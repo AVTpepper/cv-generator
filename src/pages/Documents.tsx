@@ -39,7 +39,9 @@ export function Documents() {
   );
   const [applicationId, setApplicationId] = useState("");
   const [docType, setDocType] = useState<typeof currentDraft.type>("cv");
-  const [language, setLanguage] = useState<Language>("English");
+  const [language, setLanguage] = useState<Language>(() =>
+    languages.find((item) => item === searchParams.get("language")) ?? "English"
+  );
   const [applicationQuestions, setApplicationQuestions] = useState([""]);
   const [generating, setGenerating] = useState(false);
   const [generationProgress, setGenerationProgress] = useState(0);
