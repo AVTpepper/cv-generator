@@ -278,7 +278,13 @@ export function Applications() {
             {detail.kind === "deadline" && (detail.application.deadline
               ? <Typography variant="h6">{new Date(`${detail.application.deadline}T12:00:00`).toLocaleDateString("sv-SE", { year: "numeric", month: "long", day: "numeric" })}</Typography>
               : <Alert severity="info">No deadline was specified in the saved advert.</Alert>)}
-            {detail.kind === "description" && <Typography sx={{ whiteSpace: "pre-wrap" }}>{detail.application.description}</Typography>}
+            {detail.kind === "description" && <Stack spacing={2}>
+              <Typography sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{detail.application.description || "No job description was saved."}</Typography>
+              {detail.application.notes && <Box>
+                <Typography component="h3" variant="subtitle2">Private notes</Typography>
+                <Typography sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{detail.application.notes}</Typography>
+              </Box>}
+            </Stack>}
             {detail.kind === "description" && detail.application.url && <Button href={detail.application.url} target="_blank" rel="noopener noreferrer" sx={{ mt: 2 }}>Open original listing</Button>}
           </>}
         </DialogContent>

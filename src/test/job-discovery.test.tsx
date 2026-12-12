@@ -6,7 +6,7 @@ import { DiscoverJobs } from "../pages/DiscoverJobs";
 import { NewApplication } from "../pages/NewApplication";
 
 vi.mock("../store/AppStore", () => ({
-  useAppStore: () => ({ tracks: [], profileItems: [], personalDetails: {}, addApplication: vi.fn(), addApplicationWithDrafts: vi.fn() })
+  useAppStore: () => ({ applications: [], tracks: [], profileItems: [], personalDetails: {}, addApplication: vi.fn(), addApplicationWithDrafts: vi.fn() })
 }));
 vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: null }) }));
 

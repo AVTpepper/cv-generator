@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
-import { collection, deleteDoc, doc, getDoc, onSnapshot, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, onSnapshot, runTransaction, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { useAuth } from "../auth/AuthContext";
 import { db } from "../lib/firebase";
 import { isUnusedInitialDocument } from "../lib/documents";
+import { deduplicateSuggestions, suggestionRecord, type JobSuggestion } from "../lib/jobSuggestions";
 import type { Application, DocumentDraft, ImportChange, PersonalDetails, ProfileItem, Reminder, SourceCv, Track } from "../types";
 
 const EMPTY_DRAFT: DocumentDraft = {
@@ -29,6 +30,7 @@ type Store = {
   importChanges: ImportChange[];
   currentDraft: DocumentDraft;
   addApplication: (application: Application) => Promise<void>;
+  addJobSuggestions: (jobs: JobSuggestion[], trackId: string) => Promise<number>;
   addApplicationWithDrafts: (application: Application, pair: DocumentDraft[]) => Promise<void>;
   updateApplication: (id: string, updates: Partial<Application>) => Promise<void>;
   addProfileItem: (item: ProfileItem) => Promise<void>;
@@ -106,6 +108,27 @@ export function AppStoreProvider({ children }: PropsWithChildren) {
     importChanges,
     currentDraft: drafts[0] ?? EMPTY_DRAFT,
     addApplication: async (application) => { await setDoc(doc(ownedCollection("applications"), application.id), application); },
+    addJobSuggestions: async (jobs, trackId) => {
+      if (!db || !user || loading || !tracks.some((track) => track.id === trackId)) {
+        throw new Error("Wait for your tracker to load and choose a career track.");
+      }
+      const collectionRef = ownedCollection("applications");
+      const time = new Date().toISOString();
+      const records = await Promise.all(deduplicateSuggestions(jobs, applications).map((job) => suggestionRecord(job, trackId, time)));
+      if (!records.length) return 0;
+      const refs = records.map((application) => doc(collectionRef, application.id));
+      return runTransaction(db, async (transaction) => {
+        const snapshots = await Promise.all(refs.map((ref) => transaction.get(ref)));
+        let saved = 0;
+        snapshots.forEach((snapshot, index) => {
+          if (!snapshot.exists()) {
+            transaction.set(refs[index], records[index]);
+            saved += 1;
+          }
+        });
+        return saved;
+      });
+    },
     addApplicationWithDrafts: async (application, pair) => {
       if (!db) throw new Error("You must be signed in to change data.");
       const batch = writeBatch(db);
@@ -160,7 +183,7 @@ export function AppStoreProvider({ children }: PropsWithChildren) {
       await setDoc(doc(ownedCollection("documents"), saved.id), saved);
     },
     deleteDocument: async (id) => { await deleteDoc(doc(ownedCollection("documents"), id)); }
-  }), [loading, applications, profileItems, reminders, tracks, drafts, personalDetails, sourceCvs, importChanges, ownedCollection]);
+  }), [loading, applications, profileItems, reminders, tracks, drafts, personalDetails, sourceCvs, importChanges, ownedCollection, user]);
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
 

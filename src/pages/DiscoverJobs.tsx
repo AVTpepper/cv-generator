@@ -4,6 +4,7 @@ import { LaunchRounded, SearchRounded } from "@mui/icons-material";
 import { Link } from "react-router-dom";
 import { TextField } from "../components/AccessibleTextField";
 import { PageHeader } from "../components/PageHeader";
+import { JobSuggestionImport } from "../components/JobSuggestionImport";
 import { externalJobSources, jobMarkets, searchOpenJobs, type FoundJob, type JobMarket } from "../lib/jobDiscovery";
 
 type Search =
@@ -52,6 +53,7 @@ export function DiscoverJobs() {
     <>
       <PageHeader eyebrow="Job search" title="Discover jobs" subtitle="Find roles, check the original posting, and bring promising adverts into your application tracker." />
       <Stack spacing={2.5}>
+        <JobSuggestionImport />
         <Card><CardContent sx={{ p: { xs: 2, sm: 3 } }}>
           <Box component="form" onSubmit={(event) => void submit(event)}>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
