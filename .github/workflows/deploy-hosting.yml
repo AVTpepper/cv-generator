@@ -1,7 +1,9 @@
 name: Deploy Career Canvas Hosting
-run-name: Deploy Career Canvas Hosting by @${{ github.actor }}
+run-name: Deploy Career Canvas Hosting (${{ github.event_name }}) by @${{ github.actor }}
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       production_sha:
@@ -19,17 +21,27 @@ jobs:
   verify-and-build:
     if: >-
       github.repository == 'AVTpepper/cv-generator' &&
+      github.repository_owner_id == '94068668' &&
       github.repository_id == '1324131031' &&
       github.ref == 'refs/heads/main' &&
-      github.actor_id == '94068668' &&
+      github.workflow_ref == 'AVTpepper/cv-generator/.github/workflows/deploy-hosting.yml@refs/heads/main' &&
       github.run_attempt == 1 &&
-      inputs.production_sha == github.sha
+      (
+        (github.event_name == 'push' &&
+          vars.CAREER_CANVAS_AUTO_DEPLOY == 'true' &&
+          github.ref_protected &&
+          github.event.deleted == false &&
+          github.event.forced == false) ||
+        (github.event_name == 'workflow_dispatch' &&
+          github.actor_id == '94068668' &&
+          inputs.production_sha == github.sha)
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
     steps:
-      - name: Checkout the approved revision
+      - name: Checkout the exact release revision
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
@@ -88,12 +100,24 @@ jobs:
   deploy:
     needs: verify-and-build
     if: >-
+      success() &&
+      needs.verify-and-build.result == 'success' &&
       github.repository == 'AVTpepper/cv-generator' &&
+      github.repository_owner_id == '94068668' &&
       github.repository_id == '1324131031' &&
       github.ref == 'refs/heads/main' &&
-      github.actor_id == '94068668' &&
+      github.workflow_ref == 'AVTpepper/cv-generator/.github/workflows/deploy-hosting.yml@refs/heads/main' &&
       github.run_attempt == 1 &&
-      inputs.production_sha == github.sha
+      (
+        (github.event_name == 'push' &&
+          vars.CAREER_CANVAS_AUTO_DEPLOY == 'true' &&
+          github.ref_protected &&
+          github.event.deleted == false &&
+          github.event.forced == false) ||
+        (github.event_name == 'workflow_dispatch' &&
+          github.actor_id == '94068668' &&
+          inputs.production_sha == github.sha)
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -103,7 +127,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Checkout the approved revision
+      - name: Checkout the exact release revision
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
@@ -125,7 +149,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]] ||
-            { echo "::error::main changed; select the new SHA and start a fresh review."; exit 1; }
+            { echo "::error::main advanced; a stale run cannot deploy. Review the latest push or start a fresh manual run."; exit 1; }
           [[ "$WIF_PROVIDER" =~ ^projects/672053448298/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+$ ]] ||
             { echo "::error::Set CAREER_CANVAS_WIF_PROVIDER for cv-generator-pepper."; exit 1; }
           [[ "$DEPLOY_SERVICE_ACCOUNT" == "github-hosting-deploy@cv-generator-pepper.iam.gserviceaccount.com" ]] ||
@@ -154,4 +178,12 @@ jobs:
           service_account: ${{ vars.CAREER_CANVAS_DEPLOY_SERVICE_ACCOUNT }}
       - name: Deploy only Firebase Hosting
         working-directory: ${{ runner.temp }}/career-canvas-payload
-        run: npm exec --yes --package=firebase-tools@15.38.1 -- firebase deploy --only hosting --project cv-generator-pepper --config firebase.json --non-interactive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]] ||
+            { echo "::error::main advanced after release validation; skipping the stale release."; exit 1; }
+          unset GH_TOKEN
+          npm exec --yes --package=firebase-tools@15.38.1 -- firebase deploy --only hosting --project cv-generator-pepper --config firebase.json --non-interactive
