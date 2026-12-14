@@ -1,4 +1,5 @@
 import { initializeApp } from "firebase-admin/app";
+import { buildResponseRequest, DRAFT_MODEL, UTILITY_MODEL } from "./responseRequest.js";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
@@ -44,16 +45,11 @@ async function requireAiAccess(request: { auth?: { uid: string; token?: Record<s
   return uid;
 }
 
-async function openAi(prompt: string, system: string, model = "gpt-5-mini") {
+async function openAi(prompt: string, system: string, model = UTILITY_MODEL) {
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { Authorization: `Bearer ${openAiKey.value()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      instructions: system,
-      input: `Return the result as valid JSON matching the structure described in the instructions.\n\n${prompt}`,
-      text: { format: { type: "json_object" } }
-    })
+    body: JSON.stringify(buildResponseRequest(prompt, system, model))
   });
   if (!response.ok) {
     console.error("OpenAI error", response.status, await response.text());
@@ -148,7 +144,7 @@ ${input.feedback ? `Revise the supplied currentDocument according to this direct
 ${input.type === "answer" && input.questions?.length ? `Answer every supplied application question. Create exactly one section per question, in the same order. Use the full question as the section title and a concise, ready-to-paste response as its content. Ground every statement in the supplied profile facts and selected career track; clearly avoid or qualify anything unsupported. Do not write a CV, cover letter, or generic application summary.` : ""}
 Return JSON: {"title":string,"contactLine":string,"sections":[{"id":string,"title":string,"content":string}],"jobAnalysis":{"role":string,"industry":string,"employmentType":string,"employerProblem":string,"mustHave":string[],"niceToHave":string[],"technicalSkills":string[],"softSkills":string[],"values":string[],"responsibilities":string[]},"evidenceMatches":[{"requirement":string,"evidence":string[],"profileItemIds":string[],"strength":"strong"|"partial"|"none"}],"experienceScores":[{"profileItemId":string,"title":string,"score":number,"reason":string}],"review":{"recruiterScore":number,"atsScore":number,"supportedClaims":boolean,"strengths":string[],"improvements":string[],"missingRequirements":string[],"keywordCoverage":string[],"warnings":string[]}}.
 For non-CV documents and target-section regeneration, still return the decision fields when possible. Scores must be integers from 0-100.`;
-  const result = await openAi(JSON.stringify({ ...input, profileItems: allowedProfile, learnedPreferences }), system, "gpt-5.1");
+  const result = await openAi(JSON.stringify({ ...input, profileItems: allowedProfile, learnedPreferences }), system, DRAFT_MODEL);
   result.data.title = cleanDocumentText(result.data?.title);
   result.data.contactLine = cleanDocumentText(result.data?.contactLine);
   if (Array.isArray(result.data?.sections)) {
@@ -173,7 +169,7 @@ export const analyzeJob = onCall({ region, secrets: [openAiKey], timeoutSeconds:
   const input = z.object({ description: z.string().min(20).max(60000), role: z.string().optional(), company: z.string().optional() }).parse(request.data);
   const result = await openAi(JSON.stringify(input), `Analyze the job without writing a CV. Do not infer facts not supported by the advert.
 Identify the employer's real problem in one concise sentence.
-Return JSON: {"role":string,"industry":string,"employmentType":string,"employerProblem":string,"mustHave":string[],"niceToHave":string[],"technicalSkills":string[],"softSkills":string[],"values":string[],"responsibilities":string[]}. Use empty strings or arrays for missing information.`, "gpt-5-mini");
+Return JSON: {"role":string,"industry":string,"employmentType":string,"employerProblem":string,"mustHave":string[],"niceToHave":string[],"technicalSkills":string[],"softSkills":string[],"values":string[],"responsibilities":string[]}. Use empty strings or arrays for missing information.`, UTILITY_MODEL);
   await getFirestore().collection("users").doc(uid).collection("usage").add({ feature: "analyze_job", ...result.usage, createdAt: new Date() });
   return result;
 });
@@ -196,7 +192,7 @@ export const suggestProfessionalTitles = onCall({ region, secrets: [openAiKey], 
   const result = await openAi(JSON.stringify({ ...input, profileItems: relevantProfile }),
     `Suggest 5 concise professional titles in ${input.language}. Base them on the candidate's real, relevant experience - not merely the advertised job title.
 Never imply unsupported seniority, credentials, or experience. Previously approved titles are useful guidance. Make the suggestions meaningfully distinct.
-Return JSON: {"suggestions": string[]}.`, "gpt-5-mini");
+Return JSON: {"suggestions": string[]}.`, UTILITY_MODEL);
   await getFirestore().collection("users").doc(uid).collection("usage").add({
     feature: "suggest_titles", ...result.usage, createdAt: new Date()
   });
@@ -229,7 +225,7 @@ Return JSON with company, role, location, salary, deadline, language, contactInf
 contactInfo must contain only explicitly stated recruiter/contact names, email addresses, phone numbers, or contact channels, translated to English where necessary.
 applicationInstructions must concisely preserve how to apply, required documents, reference numbers, screening questions, and other explicit submission requirements, translated to English.
 requiresCoverLetter must be true only when the advert explicitly requires or requests a cover letter, personal letter, covering letter, motivation letter, or equivalent. Return false when it is optional or not mentioned.
-Preserve all facts and meaning when translating. Use empty strings when values are absent. Do not infer missing facts.`, "gpt-5-mini");
+Preserve all facts and meaning when translating. Use empty strings when values are absent. Do not infer missing facts.`, UTILITY_MODEL);
   const explicitContactLines = source.split(/\r?\n/)
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter((line) => {
@@ -269,7 +265,7 @@ export const learnFromEdits = onCall({ region, secrets: [openAiKey], timeoutSeco
 Preserve prior preferences unless the latest edit clearly supersedes them. Deduplicate and reconcile overlapping guidance so learning accumulates across saved versions instead of replacing it.
 Formatting includes use of bold text, subheadings, list structure, section ordering, spacing conventions, and punctuation.
 Do not treat corrected facts as style preferences. Removing internal profileItemId annotations is a durable preference: employer-facing documents must never contain them.
-Return JSON: {"preferences": string[], "formattingPreferences": string[], "approvedExamples": string[]}.`, "gpt-5-mini");
+Return JSON: {"preferences": string[], "formattingPreferences": string[], "approvedExamples": string[]}.`, UTILITY_MODEL);
   await writingRef.set(
     { ...result.data, ...(input.styleProfile ? { styleProfile: input.styleProfile } : {}) },
     { merge: true }
@@ -295,7 +291,7 @@ Never invent, infer, embellish, or translate facts. Preserve concrete contact de
 Compare extracted facts with existingItems. Never silently overwrite. Classify every proposed item as add, update, duplicate, or conflict. For update, duplicate, or conflict include the matching existingId and explain why.
 Return JSON: {"items":[{"kind":"contact"|"summary"|"experience"|"education"|"skill"|"language"|"project"|"certification"|"volunteering"|"interest","title":string,"organization":string,"startDate":string,"endDate":string,"description":string,"action":"add"|"update"|"duplicate"|"conflict","existingId":string,"reason":string}]}.
 Assign all returned information to the career track "${input.trackName}". Omit empty or duplicate entries.`,
-    "gpt-5.1"
+    DRAFT_MODEL
   );
   await getFirestore().collection("users").doc(uid).collection("usage").add({
     feature: "import_profile", ...result.usage, createdAt: new Date()
