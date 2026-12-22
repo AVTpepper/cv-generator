@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DiscoverJobs } from "../pages/DiscoverJobs";
 import { deduplicateSuggestions, parseJobSuggestions, suggestionUrl } from "../lib/jobSuggestions";
@@ -15,7 +15,7 @@ vi.mock("../store/AppStore", () => ({
 afterEach(() => { cleanup(); addJobSuggestions.mockReset(); });
 
 function openImporter() {
-  render(<MemoryRouter><DiscoverJobs /></MemoryRouter>);
+  render(<MemoryRouter><Routes><Route path="/" element={<DiscoverJobs />} /><Route path="/applications" element={<h1>Review queue</h1>} /></Routes></MemoryRouter>);
   fireEvent.click(screen.getByRole("button", { name: "Import suggestions" }));
   return screen.getByRole("textbox", { name: "Job suggestions JSON" });
 }
@@ -54,6 +54,29 @@ describe("Private suggestion import", () => {
     expect(addJobSuggestions).toHaveBeenCalledWith([expect.objectContaining({ url: "https://example.com/jobs/1" })], "design");
     expect(await screen.findByText(/1 job suggestion saved as Job added/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Open tracker" })).toHaveAttribute("href", "/applications");
+  });
+
+  it("queues description-backed suggestions and opens the tracker after explicit preparation", async () => {
+    const input = openImporter();
+    const description = "Build accessible React pages, improve tests, and collaborate on backend APIs.";
+    addJobSuggestions.mockResolvedValue(1);
+    fireEvent.change(input, { target: { value: JSON.stringify([{ ...listing, description }, existing]) } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview suggestions" }));
+    expect(addJobSuggestions).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save & prepare drafts" }));
+    expect(addJobSuggestions).toHaveBeenCalledWith([expect.objectContaining({ description })], "design", true);
+    expect(await screen.findByRole("heading", { name: "Review queue" })).toBeVisible();
+  });
+
+  it("limits the paid queue and keeps save-only available", () => {
+    const input = openImporter();
+    const jobs = Array.from({ length: 4 }, (_, i) => ({
+      ...listing, url: `https://example.com/roles/${i}`, description: "Build and test front-end features in React."
+    }));
+    fireEvent.change(input, { target: { value: JSON.stringify(jobs) } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview suggestions" }));
+    expect(screen.getByRole("button", { name: "Save & prepare drafts" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save suggestions" })).toBeEnabled();
   });
 
   it("keeps the input after a failed save", async () => {

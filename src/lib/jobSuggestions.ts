@@ -97,8 +97,19 @@ export function deduplicateSuggestions(rows: JobSuggestion[], existing: Pick<App
 }
 
 /** The deterministic URL key and transaction prevent overwrites across tabs or reimports. */
-export async function suggestionRecord(job: JobSuggestion, trackId: string, createdAt: string): Promise<Application> {
+export const MAX_PREPARED_SUGGESTIONS = 3;
+export const canPrepareSuggestion = (job: Pick<JobSuggestion, "description">) => job.description.trim().length >= 20;
+
+export async function suggestionRecord(job: JobSuggestion, trackId: string, createdAt: string, prepare = false): Promise<Application> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(job.url));
   const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return { ...job, id: `suggestion-${hex}`, trackId, createdAt, status: "Job added" };
+  const queued = prepare && canPrepareSuggestion(job);
+  return {
+    ...job, id: `suggestion-${hex}`, trackId, createdAt, status: queued ? "Generating documents" : "Job added",
+    ...(queued ? {
+      prepareCoverLetter: true,
+      statusChangedAt: createdAt,
+      statusHistory: [{ status: "Job added", changedAt: createdAt }, { status: "Generating documents", changedAt: createdAt }]
+    } : {})
+  };
 }

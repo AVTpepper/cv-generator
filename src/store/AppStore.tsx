@@ -3,7 +3,7 @@ import { collection, deleteDoc, doc, getDoc, onSnapshot, runTransaction, setDoc,
 import { useAuth } from "../auth/AuthContext";
 import { db } from "../lib/firebase";
 import { isUnusedInitialDocument } from "../lib/documents";
-import { deduplicateSuggestions, suggestionRecord, type JobSuggestion } from "../lib/jobSuggestions";
+import { canPrepareSuggestion, deduplicateSuggestions, MAX_PREPARED_SUGGESTIONS, suggestionRecord, type JobSuggestion } from "../lib/jobSuggestions";
 import type { Application, DocumentDraft, ImportChange, PersonalDetails, ProfileItem, Reminder, SourceCv, Track } from "../types";
 
 const EMPTY_DRAFT: DocumentDraft = {
@@ -30,8 +30,9 @@ type Store = {
   importChanges: ImportChange[];
   currentDraft: DocumentDraft;
   addApplication: (application: Application) => Promise<void>;
-  addJobSuggestions: (jobs: JobSuggestion[], trackId: string) => Promise<number>;
+  addJobSuggestions: (jobs: JobSuggestion[], trackId: string, prepare?: boolean) => Promise<number>;
   addApplicationWithDrafts: (application: Application, pair: DocumentDraft[]) => Promise<void>;
+  commitPreparedDrafts: (id: string, drafts: DocumentDraft[], updates: Partial<Application>) => Promise<void>;
   updateApplication: (id: string, updates: Partial<Application>) => Promise<void>;
   addProfileItem: (item: ProfileItem) => Promise<void>;
   updateProfileItem: (item: ProfileItem) => Promise<void>;
@@ -108,13 +109,17 @@ export function AppStoreProvider({ children }: PropsWithChildren) {
     importChanges,
     currentDraft: drafts[0] ?? EMPTY_DRAFT,
     addApplication: async (application) => { await setDoc(doc(ownedCollection("applications"), application.id), application); },
-    addJobSuggestions: async (jobs, trackId) => {
+    addJobSuggestions: async (jobs, trackId, prepare = false) => {
       if (!db || !user || loading || !tracks.some((track) => track.id === trackId)) {
         throw new Error("Wait for your tracker to load and choose a career track.");
       }
       const collectionRef = ownedCollection("applications");
       const time = new Date().toISOString();
-      const records = await Promise.all(deduplicateSuggestions(jobs, applications).map((job) => suggestionRecord(job, trackId, time)));
+      const unique = deduplicateSuggestions(jobs, applications);
+      if (prepare && unique.filter(canPrepareSuggestion).length > MAX_PREPARED_SUGGESTIONS) {
+        throw new Error("Prepare at most three suggestions at a time.");
+      }
+      const records = await Promise.all(unique.map((job) => suggestionRecord(job, trackId, time, prepare)));
       if (!records.length) return 0;
       const refs = records.map((application) => doc(collectionRef, application.id));
       return runTransaction(db, async (transaction) => {
@@ -138,6 +143,22 @@ export function AppStoreProvider({ children }: PropsWithChildren) {
         batch.set(doc(ownedCollection("documents"), draft.id), saved);
       }
       await batch.commit();
+    },
+    commitPreparedDrafts: async (id, pair, updates) => {
+      if (!db) throw new Error("You must be signed in to change data.");
+      const applicationRef = doc(ownedCollection("applications"), id);
+      const refs = pair.map((draft) => doc(ownedCollection("documents"), draft.id));
+      await runTransaction(db, async (transaction) => {
+        const application = await transaction.get(applicationRef);
+        if (!application.exists() || application.data().status !== "Generating documents") return;
+        const existing = await Promise.all(refs.map((ref) => transaction.get(ref)));
+        pair.forEach((draft, index) => {
+          if (!existing[index].exists()) {
+            transaction.set(refs[index], Object.fromEntries(Object.entries(draft).filter(([, value]) => value !== undefined)));
+          }
+        });
+        transaction.update(applicationRef, updates);
+      });
     },
     updateApplication: async (id, updates) => {
       const submittedDocumentIds = updates.submittedDocumentIds;
