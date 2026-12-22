@@ -386,7 +386,7 @@ export function Documents() {
         </Tabs>
       </Box>
       {workspaceTab === "studio" ? <Grid container spacing={2.5}>
-        <Grid size={{ xs: 12, lg: 6 }}><Card><CardContent sx={{ p: 3 }}>
+        <Grid size={{ xs: 12, lg: 6 }} sx={{ minWidth: 0 }}><Card><CardContent sx={{ p: 3 }}>
           <TextField id="document-application" name="applicationId" select fullWidth label="Application" value={applicationId} onChange={(event) => {
             waitForDraftApplication.current = false;
             setDirty(false); setPreviewedVersion(null); setApplicationId(event.target.value);
@@ -397,7 +397,7 @@ export function Documents() {
           <Box sx={{ borderBottom: 1, borderColor: "divider", mb: 2 }}>
             <Tabs value={docType} onChange={(_, value: DocumentDraft["type"]) => {
               setDirty(false); setDocType(value); setPreviewedVersion(null); setSaveMessage(""); setSaveProgress(0); setSaveStatus("");
-            }} variant="scrollable" scrollButtons="auto" aria-label="Document type">
+            }} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile aria-label="Document type">
               <Tab value="cv" label="CV" />
               <Tab value="coverLetter" label="Cover letters" />
               <Tab value="email" label="Email outreach" />
@@ -471,7 +471,7 @@ export function Documents() {
                   {submitted && <Chip size="small" color="primary" label="Submitted - locked" />}
                 </Box>
                 <Typography variant="caption" color="text.secondary">{document.type} · {new Date(document.createdAt).toLocaleString("sv-SE")}</Typography>
-                <Stack direction="row" spacing={.5} sx={{ mt: .75, flexWrap: "wrap" }}>
+                <Stack direction="row" spacing={.5} useFlexGap sx={{ mt: .75, flexWrap: "wrap" }}>
                   <Button size="small" startIcon={<VisibilityOutlined />} onClick={() => { setPreviewedVersion(document); setTemplate(document.template ?? template); }}>Preview</Button>
                   <Button size="small" startIcon={<EditOutlined />} onClick={() => editSavedAsNew(document)}>Edit as new version</Button>
                   <Button color="error" disabled={submitted} size="small" aria-label={`Delete ${document.title} version ${document.version}`} startIcon={<DeleteOutlineRounded />} onClick={() => removeSavedVersion(document)}>Delete</Button>
@@ -616,8 +616,8 @@ export function Documents() {
           </Box>}
           </>}
         </CardContent></Card></Grid>
-        <Grid size={{ xs: 12, lg: 6 }}><Box sx={{ position: { lg: "sticky" }, top: 88 }}>
-          <Box sx={{ display: "flex", alignItems: "center", mb: 1.5 }}><Typography fontWeight={750} sx={{ flex: 1 }}>A4 preview</Typography><Chip label={template} size="small" />
+        <Grid size={{ xs: 12, lg: 6 }} sx={{ minWidth: 0 }}><Box sx={{ position: { lg: "sticky" }, top: 88 }}>
+          <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: .75, mb: 1.5 }}><Typography fontWeight={750} sx={{ flex: 1 }}>A4 preview</Typography><Chip label={template} size="small" />
             {displayDraft.id ? <PDFDownloadLink document={previewDocument} fileName={filename} style={{ textDecoration: "none" }}>
               {({ loading }) => <Button startIcon={<DownloadRounded />} disabled={loading}>{loading ? "Preparing…" : "Download PDF"}</Button>}
             </PDFDownloadLink> : <Button startIcon={<DownloadRounded />} disabled>Download PDF</Button>}</Box>
@@ -641,7 +641,7 @@ export function Documents() {
           const archivedFilename = `${buildDocumentFileName(document, application.company, candidateName)}.pdf`;
           return <Card key={document.id}><CardContent sx={{ p: 2.5 }}>
             <Box sx={{ display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}>
-              <Box sx={{ flex: 1, minWidth: 220 }}>
+              <Box sx={{ flex: "1 1 14rem", minWidth: 0 }}>
                 <Typography fontWeight={750}>{document.fileName || archivedFilename.replace(/\.pdf$/, "")}</Typography>
                 <Typography variant="body2" color="text.secondary">{application.role} · {application.company}</Typography>
                 <Typography variant="caption" color="text.secondary">

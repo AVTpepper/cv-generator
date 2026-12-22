@@ -128,7 +128,7 @@ export function Profile() {
           {tracks.length >= 5 && <Alert severity="info" sx={{ my: 1.5 }}>Maximum of five career tracks reached.</Alert>}
           {!tracks.length && <Typography variant="body2" color="text.secondary" sx={{ p: 2, my: 2, bgcolor: "action.hover", borderRadius: 2 }}>Create your first track, such as “Web development” or “Teaching”.</Typography>}
           <Stack spacing={1.5}>{tracks.map((track) => <Box key={track.id} sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 3, display: "flex", alignItems: "center", gap: 1.5 }}>
-            <Box sx={{ width: 12, height: 12, borderRadius: "50%", bgcolor: track.color }} /><Box sx={{ flex: 1 }}><Typography fontWeight={700}>{track.name}</Typography><Typography variant="caption" color="text.secondary">{profileItems.filter((p) => p.trackIds.includes(track.id)).length} profile items · {track.approvedTitles?.length ?? 0} approved titles</Typography></Box>
+            <Box sx={{ width: 12, height: 12, flexShrink: 0, borderRadius: "50%", bgcolor: track.color }} /><Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={700}>{track.name}</Typography><Typography variant="caption" color="text.secondary">{profileItems.filter((p) => p.trackIds.includes(track.id)).length} profile items · {track.approvedTitles?.length ?? 0} approved titles</Typography></Box>
             <Tooltip title="Configure track"><IconButton size="small" aria-label={`Configure ${track.name}`} onClick={(event) => {
               event.currentTarget.blur(); setEditingTrackId(track.id); setTrackName(track.name);
               setTrackLinks({ github: track.contactLinks?.github ?? "", portfolio: track.contactLinks?.portfolio ?? "", linkedin: track.contactLinks?.linkedin ?? "" });
@@ -177,11 +177,11 @@ export function Profile() {
           {Object.entries(groupedItems).map(([kind, entries]) => <Accordion key={kind} defaultExpanded={kind === "experience" || kind === "education"}>
             <AccordionSummary expandIcon={<ExpandMoreRounded />}><Typography fontWeight={750} sx={{ textTransform: "capitalize", flex: 1 }}>{kind}</Typography><Chip size="small" label={entries.length} /></AccordionSummary>
             <AccordionDetails><Stack spacing={1.5}>{entries.map((profile) => <Card variant="outlined" key={profile.id}><CardContent sx={{ p: 2.5 }}>
-            <Box sx={{ display: "flex", justifyContent: "space-between", gap: 2 }}><Box><Typography variant="overline" color="primary" fontWeight={800}>{profile.kind}</Typography>
+            <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, justifyContent: "space-between", gap: 2 }}><Box sx={{ minWidth: 0 }}><Typography variant="overline" color="primary" fontWeight={800}>{profile.kind}</Typography>
               <Typography variant="h6" fontWeight={750}>{profile.title}</Typography><Typography variant="body2" color="text.secondary">{profile.organization}</Typography>
               {(profile.startDate || profile.endDate) && <Typography variant="body2" color="text.secondary">{profile.startDate || "Unknown"} – {profile.endDate || "Present"}</Typography>}</Box>
-              <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
-                {profile.trackIds.map((id) => <Chip size="small" label={tracks.find((t) => t.id === id)?.name} key={id} sx={{ ml: .5 }} />)}
+              <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: .5, minWidth: 0, justifyContent: { xs: "flex-start", sm: "flex-end" } }}>
+                {profile.trackIds.map((id) => <Chip size="small" label={tracks.find((t) => t.id === id)?.name} key={id} />)}
                 <Tooltip title="Edit"><IconButton aria-label={`Edit ${profile.title}`} onClick={(event) => {
                   event.currentTarget.blur(); setEditingId(profile.id); setItem({
                     kind: profile.kind, title: profile.title, organization: profile.organization ?? "",
@@ -197,7 +197,7 @@ export function Profile() {
           </CardContent></Card>)}</Stack></AccordionDetails></Accordion>)}
         </Stack></Grid>
       </Grid>
-      <Drawer anchor="right" open={open} onClose={() => setOpen(false)} PaperProps={{ sx: { width: { xs: "100%", sm: 520 }, p: 3 } }}>
+      <Drawer anchor="right" open={open} onClose={() => setOpen(false)} PaperProps={{ sx: { width: { xs: "100%", sm: 520 }, p: { xs: 2, sm: 3 }, overflowWrap: "anywhere" } }}>
         <Typography variant="h5" fontWeight={750} sx={{ mb: 2 }}>{editingId ? "Edit profile item" : "Add to master profile"}</Typography>
         <Stack spacing={2} sx={{ mt: 1 }}><TextField id="profile-item-type" name="profileItemType" select label="Type" value={item.kind} onChange={(e) => setItem({ ...item, kind: e.target.value })}>
           {["contact", "summary", "experience", "education", "skill", "language", "project", "certification", "volunteering", "interest"].map((k) => <MenuItem key={k} value={k}>{k}</MenuItem>)}
@@ -282,7 +282,7 @@ export function Profile() {
                 <Typography fontWeight={700}>{entry.title}</Typography>
                 {entry.organization && <Typography variant="body2" color="text.secondary">{entry.organization}</Typography>}
                 {entry.reason && <Typography variant="caption" color="text.secondary">{entry.reason}</Typography>}
-                <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
                   <Button size="small" variant="contained" onClick={() => {
                     setImportError("");
                     void acceptImportedItem(entry).catch((reason) => setImportError(friendlyError(reason, "This profile item could not be saved. Please try again.")));

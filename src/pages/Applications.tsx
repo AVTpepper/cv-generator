@@ -174,11 +174,11 @@ export function Applications() {
       <PageHeader eyebrow="Application tracker" title="Your opportunities" subtitle="Move each role forward without losing the details."
         action={<Button component={Link} to="/applications/new" variant="contained" startIcon={<AddRounded />}>Add job</Button>} />
       {generationError && <Alert severity="error" sx={{ mb: 2 }}>{generationError}</Alert>}
-      <Card sx={{ mb: 2.5 }}><CardContent sx={{ py: 1, "&:last-child": { pb: 1 }, display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
-        <Tabs value={view} onChange={(_, value) => setView(value)}><Tab icon={<DashboardRounded />} iconPosition="start" label="Board" /><Tab icon={<TableRowsRounded />} iconPosition="start" label="Table" /></Tabs>
-        <Box sx={{ flex: 1 }} />
+      <Card sx={{ mb: 2.5 }}><CardContent sx={{ py: 1, "&:last-child": { pb: 1 }, display: "flex", alignItems: "center", gap: { xs: 1, sm: 2 }, flexWrap: "wrap" }}>
+        <Tabs value={view} onChange={(_, value) => setView(value)} aria-label="Application view"><Tab icon={<DashboardRounded />} iconPosition="start" label="Board" /><Tab icon={<TableRowsRounded />} iconPosition="start" label="Table" /></Tabs>
+        <Box sx={{ flex: 1, display: { xs: "none", sm: "block" } }} />
         <TextField id="application-sort" name="applicationSort" select size="small" label="Sort jobs by" value={sortBy}
-          onChange={(event) => setSortBy(event.target.value as typeof sortBy)} sx={{ minWidth: 190 }}>
+          onChange={(event) => setSortBy(event.target.value as typeof sortBy)} sx={{ width: { xs: "100%", sm: 190 } }}>
           <MenuItem value="deadline">Deadline</MenuItem>
           <MenuItem value="status">Status</MenuItem>
           <MenuItem value="updated">Last status change</MenuItem>
@@ -186,7 +186,8 @@ export function Applications() {
         <Typography variant="body2" color="text.secondary">{applications.length} applications</Typography>
       </CardContent></Card>
       {view === 0 ? (
-        <Box sx={{ overflowX: "auto", pb: 2 }}><Box sx={{ display: "flex", gap: 2, minWidth: 1720 }}>
+        <Box role="region" aria-label="Application board" tabIndex={0} sx={{ maxWidth: "100%", overflowX: "auto", pb: 2 }}>
+          <Box sx={{ display: "flex", gap: 2, width: "max-content", minWidth: "100%", px: .5 }}>
           {stages.map((stage) => {
             const items = sortedApplications.filter((a) => a.status === stage);
             return <Box key={stage}
@@ -234,12 +235,12 @@ export function Applications() {
         </Box></Box>
       ) : (
         <Card><CardContent>
-          <Box sx={{ display: { xs: "none", md: "grid" }, gridTemplateColumns: "2fr 1.1fr 1.1fr 1.3fr 1fr", gap: 2, pb: 1 }}>
+          <Box sx={{ display: { xs: "none", md: "grid" }, gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 1fr)", gap: 2, pb: 1 }}>
             {["Role and company", "Location", "Deadline", "Status", "Changed"].map((heading) =>
               <Typography key={heading} variant="caption" fontWeight={750} color="text.secondary">{heading}</Typography>)}
           </Box>
           <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
-            {sortedApplications.map((app) => <Box key={app.id} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "2fr 1.1fr 1.1fr 1.3fr 1fr" }, gap: 2, alignItems: "center", py: 2 }}>
+            {sortedApplications.map((app) => <Box key={app.id} sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 1fr)" }, gap: 2, alignItems: "center", py: 2 }}>
               <Box><Typography fontWeight={750}>{app.role}</Typography><Typography variant="body2" color="text.secondary">{app.company}</Typography></Box>
               <Typography variant="body2">{app.location}</Typography>
               <Typography variant="body2">{app.deadline ? new Date(`${app.deadline}T12:00:00`).toLocaleDateString("sv-SE") : "Not specified"}</Typography>
