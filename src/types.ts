@@ -56,6 +56,7 @@ export type ApplicationStatus =
   | "Rejected"
   | "Withdrawn";
 export type Application = {
+  archivedAt?: string;
   id: string;
   company: string;
   role: string;
@@ -125,6 +126,7 @@ export type TextStyle = {
   textAlign?: "left" | "center" | "right" | "justify";
 };
 export type DocumentDraft = {
+  archivedAt?: string;
   id: string;
   applicationId: string;
   type: "cv" | "coverLetter" | "email" | "answer";
@@ -152,6 +154,7 @@ export type DocumentDraft = {
   review?: CvReview;
 };
 export type Reminder = {
+  archivedAt?: string;
   id: string;
   applicationId: string;
   title: string;

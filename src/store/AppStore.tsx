@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { collection, deleteDoc, doc, getDoc, onSnapshot, runTransaction, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { useAuth } from "../auth/AuthContext";
 import { db } from "../lib/firebase";
+import { changeWorkspaceArchive, isArchived, type ArchiveCounts, type ArchiveMode } from "../lib/workspaceArchive";
 import { isUnusedInitialDocument } from "../lib/documents";
 import { canPrepareSuggestion, deduplicateSuggestions, MAX_PREPARED_SUGGESTIONS, suggestionRecord, type JobSuggestion } from "../lib/jobSuggestions";
 import type { Application, DocumentDraft, ImportChange, PersonalDetails, ProfileItem, Reminder, SourceCv, Track } from "../types";
@@ -29,6 +30,8 @@ type Store = {
   sourceCvs: SourceCv[];
   importChanges: ImportChange[];
   currentDraft: DocumentDraft;
+  archivedWorkspace: { applications: Application[]; documents: DocumentDraft[]; reminders: Reminder[] };
+  changeArchive: (mode: ArchiveMode, expected: ArchiveCounts) => Promise<number>;
   addApplication: (application: Application) => Promise<void>;
   addJobSuggestions: (jobs: JobSuggestion[], trackId: string, prepare?: boolean) => Promise<number>;
   addApplicationWithDrafts: (application: Application, pair: DocumentDraft[]) => Promise<void>;
@@ -99,15 +102,24 @@ export function AppStoreProvider({ children }: PropsWithChildren) {
   }, [user]);
   const value = useMemo<Store>(() => ({
     loading,
-    applications,
+    applications: applications.filter((item) => !isArchived(item)),
     profileItems,
-    reminders,
+    reminders: reminders.filter((item) => !isArchived(item)),
     tracks,
-    documents: drafts,
+    documents: drafts.filter((item) => !isArchived(item)),
     personalDetails,
     sourceCvs,
     importChanges,
-    currentDraft: drafts[0] ?? EMPTY_DRAFT,
+    currentDraft: drafts.find((item) => !isArchived(item)) ?? EMPTY_DRAFT,
+    archivedWorkspace: {
+      applications: applications.filter(isArchived),
+      documents: drafts.filter(isArchived),
+      reminders: reminders.filter(isArchived)
+    },
+    changeArchive: async (mode, expected) => {
+      if (!db || !user) throw new Error("Sign in to archive or restore your workspace.");
+      return changeWorkspaceArchive(db, user.uid, mode, expected);
+    },
     addApplication: async (application) => { await setDoc(doc(ownedCollection("applications"), application.id), application); },
     addJobSuggestions: async (jobs, trackId, prepare = false) => {
       if (!db || !user || loading || !tracks.some((track) => track.id === trackId)) {
@@ -150,7 +162,7 @@ export function AppStoreProvider({ children }: PropsWithChildren) {
       const refs = pair.map((draft) => doc(ownedCollection("documents"), draft.id));
       await runTransaction(db, async (transaction) => {
         const application = await transaction.get(applicationRef);
-        if (!application.exists() || application.data().status !== "Generating documents") return;
+        if (!application.exists() || isArchived(application.data()) || application.data().status !== "Generating documents") return;
         const existing = await Promise.all(refs.map((ref) => transaction.get(ref)));
         pair.forEach((draft, index) => {
           if (!existing[index].exists()) {

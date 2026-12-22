@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { DeleteForeverRounded, DownloadRounded, SecurityRounded } from "@mui/icons-material";
 import { Alert, Box, Button, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, MenuItem, Stack, Switch, Typography } from "@mui/material";
 import { TextField } from "../components/AccessibleTextField";
+import { WorkspaceArchive } from "../components/WorkspaceArchive";
 import { PageHeader } from "../components/PageHeader";
 import { useThemeSettings } from "../theme/ThemeContext";
 import { useAppStore } from "../store/AppStore";
@@ -27,7 +28,7 @@ export function Settings() {
     });
   }, [user]);
   const exportData = () => {
-    const payload = JSON.stringify({ applications: store.applications, profile: store.profileItems, tracks: store.tracks, reminders: store.reminders, document: store.currentDraft, writingPreferences: preferences.split("\n").filter(Boolean) }, null, 2);
+    const payload = JSON.stringify({ applications: store.applications, profile: store.profileItems, tracks: store.tracks, reminders: store.reminders, document: store.currentDraft, documents: store.documents, archivedWorkspace: store.archivedWorkspace, writingPreferences: preferences.split("\n").filter(Boolean) }, null, 2);
     const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = "career-canvas-export.json"; anchor.click(); URL.revokeObjectURL(url);
   };
@@ -35,7 +36,7 @@ export function Settings() {
     <>
       <PageHeader eyebrow="Workspace" title="Settings" subtitle="Appearance, AI preferences, privacy, and complete control over your data." />
       <Grid container spacing={2.5}>
-        <Grid size={{ xs: 12, md: 6 }}><Stack spacing={2.5}>
+        <Grid size={{ xs: 12, md: 6 }} sx={{ minWidth: 0 }}><Stack spacing={2.5}>
           <Card><CardContent sx={{ p: 3 }}><Typography variant="h6" fontWeight={750}>Appearance</Typography>
             <FormControlLabel sx={{ my: 1.5 }} control={<Switch id="dark-mode" name="darkMode" checked={mode === "dark"} onChange={(e) => setMode(e.target.checked ? "dark" : "light")} />} label="Dark mode" />
             <TextField id="appearance-palette" name="appearancePalette" select fullWidth label="Website colour palette" value={paletteName} onChange={(e) => setPaletteName(e.target.value as typeof paletteName)}>
@@ -58,11 +59,22 @@ export function Settings() {
             </Stack>
             {preferenceSaved && <Alert severity="success" sx={{ mt: 1 }}>Writing preferences saved.</Alert>}</CardContent></Card>
         </Stack></Grid>
-        <Grid size={{ xs: 12, md: 6 }}><Stack spacing={2.5}>
+        <Grid size={{ xs: 12, md: 6 }} sx={{ minWidth: 0 }}><Stack spacing={2.5}>
           <Card><CardContent sx={{ p: 3 }}><Box sx={{ display: "flex", gap: 1, alignItems: "center" }}><SecurityRounded color="primary" /><Typography variant="h6" fontWeight={750}>AI and privacy</Typography></Box>
             <Typography variant="body2" color="text.secondary" sx={{ my: 1.5 }}>Your OpenAI key lives only in Firebase Secret Manager. CV and job information is sent to OpenAI only when you request extraction or generation.</Typography>
             <Alert severity="success">API key is never shipped to the browser.</Alert>
           </CardContent></Card>
+          <WorkspaceArchive
+            enabled={!!user && !store.loading}
+            active={{ applications: store.applications.length, documents: store.documents.length, reminders: store.reminders.length }}
+            archived={{
+              applications: store.archivedWorkspace.applications.length,
+              documents: store.archivedWorkspace.documents.length,
+              reminders: store.archivedWorkspace.reminders.length
+            }}
+            archivedJobs={store.archivedWorkspace.applications}
+            changeArchive={store.changeArchive}
+          />
           <Card><CardContent sx={{ p: 3 }}><Typography variant="h6" fontWeight={750}>Your data</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ my: 1.5 }}>Download a portable JSON copy or permanently remove your account and all associated files.</Typography>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1}><Button variant="outlined" startIcon={<DownloadRounded />} onClick={exportData}>Export all data</Button>
