@@ -7,6 +7,15 @@ export type QuickJob = Pick<Application, "company" | "role" | "location" | "desc
 
 const readText = (value: unknown) => typeof value === "string" ? value.trim() : "";
 
+export function selectTrackFacts(profileItems: ProfileItem[], trackId: string) {
+  return profileItems
+    .filter((item) => item.kind !== "contact" && (item.shared || item.trackIds.includes(trackId)))
+    .map(({ trackDescriptions, ...item }) => ({
+      ...item, description: trackDescriptions?.[trackId] || item.description,
+      trackIds: item.trackIds.includes(trackId) ? [trackId] : []
+    }));
+}
+
 export async function prepareApplication({
   id, job, language, profileItems, tracks, personalDetails, candidateName, onDrafting
 }: {
@@ -19,12 +28,7 @@ export async function prepareApplication({
   candidateName: string;
   onDrafting: () => void;
 }) {
-  const relevantFacts = profileItems
-    .filter((item) => item.kind !== "contact" && (item.shared || item.trackIds.includes(job.trackId)))
-    .map(({ trackDescriptions, ...item }) => ({
-      ...item, description: trackDescriptions?.[job.trackId] || item.description,
-      trackIds: item.trackIds.includes(job.trackId) ? [job.trackId] : []
-    }));
+  const relevantFacts = selectTrackFacts(profileItems, job.trackId);
   if (!tracks.some((track) => track.id === job.trackId) || !relevantFacts.length) {
     throw new Error("Add some experience or skills to the selected track in Master profile first.");
   }

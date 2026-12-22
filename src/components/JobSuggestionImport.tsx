@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Alert, Box, Button, Card, CardContent, Collapse, MenuItem, Stack, Typography } from "@mui/material";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAppStore } from "../store/AppStore";
-import { deduplicateSuggestions, parseJobSuggestions, type JobSuggestion } from "../lib/jobSuggestions";
+import { canPrepareSuggestion, MAX_PREPARED_SUGGESTIONS, deduplicateSuggestions, parseJobSuggestions, type JobSuggestion } from "../lib/jobSuggestions";
 import { TextField } from "./AccessibleTextField";
 
 const example = '[{"role":"Illustrator","company":"Example studio","location":"Remote","url":"https://example.com/jobs/123","deadline":"2099-12-31","notes":"Why this role fits."}]';
 
 export function JobSuggestionImport() {
   const { tracks, applications, loading, addJobSuggestions } = useAppStore();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [rows, setRows] = useState<JobSuggestion[] | null>(null);
@@ -17,6 +18,7 @@ export function JobSuggestionImport() {
   const [saving, setSaving] = useState(false);
   const trackId = selection || (tracks.length === 1 ? tracks[0].id : "");
   const unique = rows ? deduplicateSuggestions(rows, applications) : [];
+  const preparedCount = unique.filter(canPrepareSuggestion).length;
   function preview() {
     setMessage(undefined);
     try {
@@ -26,12 +28,16 @@ export function JobSuggestionImport() {
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Could not read the suggestions." });
     }
   }
-  async function save() {
-    if (!rows || !unique.length || !trackId || saving || loading) return;
+  async function save(prepare = false) {
+    if (!rows || !unique.length || !trackId || saving || loading || (prepare && (!preparedCount || preparedCount > MAX_PREPARED_SUGGESTIONS))) return;
     setSaving(true);
     setMessage(undefined);
     try {
-      const count = await addJobSuggestions(unique, trackId);
+      const count = await (prepare ? addJobSuggestions(unique, trackId, true) : addJobSuggestions(unique, trackId));
+      if (prepare && count) {
+        navigate("/applications");
+        return;
+      }
       setInput("");
       setRows(null);
       const skipped = rows.length - count;
@@ -74,8 +80,15 @@ export function JobSuggestionImport() {
               <Button variant="outlined" disabled={!input.trim() || saving} onClick={preview}>Preview suggestions</Button>
               {rows && <Button variant="contained" disabled={!unique.length || !trackId || saving || !!loading}
                 onClick={() => void save()}>{saving ? "Saving…" : "Save suggestions"}</Button>}
+              {rows && <Button variant="contained"
+                disabled={!trackId || saving || !!loading || !preparedCount || preparedCount > MAX_PREPARED_SUGGESTIONS}
+                onClick={() => void save(true)}>Save & prepare drafts</Button>}
             </Stack>
             {rows && <Box aria-live="polite">
+              <Typography variant="caption" color="text.secondary">
+                Save & prepare drafts runs AI for up to {MAX_PREPARED_SUGGESTIONS} jobs with a description, using your selected track.
+                Keep the tracker open while it makes a CV and cover letter for review. Listings without enough description are saved without drafts. Nothing is submitted.
+              </Typography>
               <Typography variant="body2">{unique.length} new · {rows.length - unique.length} duplicates skipped</Typography>
               <Box component="ul" sx={{ m: 0, pl: 3 }}>
                 {unique.map((job) => <Typography component="li" variant="body2" key={job.url} sx={{ overflowWrap: "anywhere" }}>

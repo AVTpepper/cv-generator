@@ -76,6 +76,7 @@ export type Application = {
   applicationInstructions?: string;
   requiresCoverLetter?: boolean;
   documentGenerationError?: string;
+  prepareCoverLetter?: boolean;
   jobAnalysis?: JobAnalysis;
 };
 export type JobAnalysis = {

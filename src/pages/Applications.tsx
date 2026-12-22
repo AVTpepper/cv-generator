@@ -9,12 +9,14 @@ import { useAppStore } from "../store/AppStore";
 import type { Application, ApplicationStatus } from "../types";
 import { useAuth } from "../auth/AuthContext";
 import { generateInitialDocument } from "../lib/automaticDocuments";
+import { selectTrackFacts } from "../lib/quickApplication";
+import { canPrepareSuggestion, suggestionUrl } from "../lib/jobSuggestions";
 import { friendlyError } from "../lib/errors";
 
 const stages: ApplicationStatus[] = ["Job added", "Generating documents", "Documents generated", "Applied", "Interviewing", "Offer", "Rejected", "Withdrawn"];
 
 export function Applications() {
-  const { applications, updateApplication, updateDraft, documents, profileItems, tracks, personalDetails } = useAppStore();
+  const { applications, updateApplication, commitPreparedDrafts, documents, profileItems, tracks, personalDetails } = useAppStore();
   const { user } = useAuth();
   const [view, setView] = useState(0);
   const [sortBy, setSortBy] = useState<"deadline" | "status" | "updated">("deadline");
@@ -55,17 +57,26 @@ export function Applications() {
         changedAt: application.statusChangedAt ?? new Date().toISOString()
       }];
     try {
-      const requiredTypes = (application.requiresCoverLetter ? ["cv", "coverLetter"] : ["cv"]) as Array<"cv" | "coverLetter">;
+      const relevantFacts = selectTrackFacts(profileItems, application.trackId);
+      if (!relevantFacts.length) throw new Error("Add experience or skills to the selected career track before retrying.");
+      if (!canPrepareSuggestion(application)) throw new Error("A detailed job description is required before preparing drafts.");
+      const requiredTypes = (application.requiresCoverLetter || application.prepareCoverLetter ? ["cv", "coverLetter"] : ["cv"]) as Array<"cv" | "coverLetter">;
       const missingTypes = requiredTypes.filter((type) =>
         !documents.some((document) => document.applicationId === application.id && document.type === type)
       );
       const candidateName = personalDetails.fullName || user?.displayName || user?.email?.split("@")[0] || "";
-      const drafts = await Promise.all(missingTypes.map((type) => generateInitialDocument({
-        application, type, profileItems, tracks, personalDetails, candidateName
-      })));
-      await Promise.all(drafts.map(updateDraft));
+      const drafts = await Promise.all(missingTypes.map(async (type) => {
+        const draft = await generateInitialDocument({
+          application, type, profileItems: relevantFacts, tracks, personalDetails, candidateName,
+          omitPersonalContact: true
+        });
+        if (!draft.title || !draft.sections.some((section) => section.content.trim())) {
+          throw new Error("The AI did not return a complete draft. Review the job description and retry.");
+        }
+        return { ...draft, id: `${application.id}-${type}` };
+      }));
       const completedAt = new Date().toISOString();
-      await updateApplication(application.id, {
+      await commitPreparedDrafts(application.id, drafts, {
         status: "Documents generated",
         statusChangedAt: completedAt,
         statusHistory: [...generatingHistory, { status: "Documents generated", changedAt: completedAt }],
@@ -73,15 +84,17 @@ export function Applications() {
       });
       setFailedGenerationIds((current) => current.filter((id) => id !== application.id));
     } catch (reason) {
-      const message = friendlyError(reason, "Document generation failed. Choose Generating documents again to retry.");
+      const message = friendlyError(reason, reason instanceof Error && /^(Add experience|A detailed job|The AI did not)/.test(reason.message)
+        ? reason.message : "Document generation failed. Choose Retry drafts to try again.");
       setFailedGenerationIds((current) => current.includes(application.id) ? current : [...current, application.id]);
       setGenerationError(`${application.role} at ${application.company}: ${message}`);
       await updateApplication(application.id, { documentGenerationError: message });
     }
-  }, [documents, personalDetails, profileItems, tracks, updateApplication, updateDraft, user]);
+  }, [documents, personalDetails, profileItems, tracks, updateApplication, commitPreparedDrafts, user]);
   useEffect(() => {
     const waitingIds = applications
       .filter((application) => application.status === "Generating documents"
+        && tracks.some((track) => track.id === application.trackId)
         && !application.documentGenerationError
         && !failedGenerationIds.includes(application.id))
       .sort((a, b) => (a.statusChangedAt ?? a.createdAt).localeCompare(b.statusChangedAt ?? b.createdAt))
@@ -93,7 +106,7 @@ export function Applications() {
       });
       return next.filter((id) => waitingIds.includes(id));
     });
-  }, [activeGenerationId, applications, failedGenerationIds]);
+  }, [activeGenerationId, applications, failedGenerationIds, tracks]);
   useEffect(() => {
     if (activeGenerationId || !generationQueue.length) return;
     const [nextId] = generationQueue;
@@ -123,6 +136,7 @@ export function Applications() {
         status: "Generating documents",
         statusChangedAt: changedAt,
         statusHistory,
+        prepareCoverLetter: true,
         documentGenerationError: ""
       }).then(() => enqueueGeneration(id));
       return;
@@ -139,10 +153,16 @@ export function Applications() {
     setSubmissionAppId(id); setSubmittedIds(application?.submittedDocumentIds ?? []);
   };
   const detailButtons = (app: Application) => <Stack direction="row" spacing={.5} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
-    {app.url && <Button size="small" variant="outlined" href={app.url} target="_blank" rel="noopener noreferrer" startIcon={<OpenInNewRounded />}>Open job</Button>}
+    {(app.status === "Job added" && canPrepareSuggestion(app) || app.documentGenerationError) &&
+      <Button size="small" variant="contained"
+        disabled={activeGenerationId === app.id || generationQueue.includes(app.id)}
+        onClick={() => changeStatus(app.id, "Generating documents")}>
+        {app.documentGenerationError ? "Retry drafts" : "Prepare drafts"}
+      </Button>}
+    {suggestionUrl(app.url) && <Button size="small" variant="outlined" href={suggestionUrl(app.url)} target="_blank" rel="noopener noreferrer" startIcon={<OpenInNewRounded />}>Open employer listing</Button>}
     <Button size="small" variant="outlined" component={Link} to={app.submittedDocumentIds?.length
       ? `/documents?view=documents&applicationId=${encodeURIComponent(app.id)}`
-      : `/documents?applicationId=${encodeURIComponent(app.id)}`}>Documents</Button>
+      : `/documents?applicationId=${encodeURIComponent(app.id)}`}>{app.status === "Documents generated" ? "Review drafts" : "Documents"}</Button>
     <Button size="small" variant="outlined" onClick={() => setDetail({ application: app, kind: "contact" })}>Contact info</Button>
     <Button size="small" variant="outlined" onClick={() => setDetail({ application: app, kind: "instructions" })}>Instructions</Button>
     <Button size="small" variant="outlined" onClick={() => setDetail({ application: app, kind: "deadline" })}>Deadline</Button>
