@@ -30,19 +30,17 @@ const sectionEditorRows = (content: string, sectionId: string) => {
   return Math.min(12, Math.max(sectionId === "experience" ? 7 : 3, wrappedLines));
 };
 export function Documents() {
-  const [searchParams] = useSearchParams();
-  const { currentDraft, updateDraft, deleteDocument, applications, profileItems, tracks, updateTrack, personalDetails, documents } = useAppStore();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedId = searchParams.get("applicationId");
+  const workspaceTab = searchParams.get("view") === "documents" ? "documents" : "studio";
+  const { currentDraft, updateDraft, deleteDocument, applications, profileItems, tracks, updateTrack, personalDetails, documents, loading } = useAppStore();
   const { user } = useAuth();
   const candidateName = personalDetails.fullName || user?.displayName || user?.email?.split("@")[0] || "";
-  const [workspaceTab, setWorkspaceTab] = useState<"studio" | "documents">(
-    searchParams.get("view") === "documents" ? "documents" : "studio"
-  );
-  const [applicationId, setApplicationId] = useState("");
+  const [manualApplicationId, setApplicationId] = useState("");
   const [docType, setDocType] = useState<typeof currentDraft.type>("cv");
   const [language, setLanguage] = useState<Language>(() =>
     languages.find((item) => item === searchParams.get("language")) ?? "English"
   );
-  const waitForDraftApplication = useRef(searchParams.get("from") === "quick-draft");
   const [applicationQuestions, setApplicationQuestions] = useState([""]);
   const [generating, setGenerating] = useState(false);
   const [generationProgress, setGenerationProgress] = useState(0);
@@ -68,18 +66,23 @@ export function Documents() {
   const studioApplications = applications.filter((application) =>
     application.status === "Job added" || application.status === "Documents generated"
   );
-  const submittedDocumentIds = new Set(applications.flatMap((application) => application.submittedDocumentIds ?? []));
-  const usedDocuments = documents.filter((document) => submittedDocumentIds.has(document.id));
-  useEffect(() => {
-    if (applicationId && studioApplications.some((application) => application.id === applicationId)) return;
-    const requestedId = searchParams.get("applicationId");
-    if (requestedId && studioApplications.some((application) => application.id === requestedId)) {
-      waitForDraftApplication.current = false;
-      setApplicationId(requestedId);
-    } else if (!waitForDraftApplication.current || !requestedId) {
-      setApplicationId(studioApplications[0]?.id ?? "");
-    }
-  }, [applicationId, searchParams, studioApplications]);
+  const applicationId = requestedId !== null
+    ? studioApplications.find((application) => application.id === requestedId)?.id ?? ""
+    : studioApplications.find((application) => application.id === manualApplicationId)?.id ?? studioApplications[0]?.id ?? "";
+  const requestedApplication = applications.find((application) => application.id === requestedId);
+  const knownSubmittedIds = new Set(applications.flatMap((application) => application.submittedDocumentIds ?? []));
+  const usedDocuments = documents.filter((document) =>
+    knownSubmittedIds.has(document.id) && (requestedId === null || document.applicationId === requestedId)
+  );
+  const preserveUnsavedDraft = workspaceTab === "studio" && dirty && workingDraft.applicationId !== applicationId;
+  const destinationUnavailable = requestedId !== null &&
+    (workspaceTab === "studio" ? !applicationId : !requestedApplication);
+  function openStudio(id?: string) {
+    const next = new URLSearchParams(searchParams);
+    next.delete("view"); next.delete("from");
+    if (id) next.set("applicationId", id); else next.delete("applicationId");
+    setSearchParams(next, { replace: true });
+  }
   useEffect(() => {
     const application = applications.find((candidate) => candidate.id === applicationId);
     const preferredTemplate = tracks.find((track) => track.id === application?.trackId)?.defaultTemplate;
@@ -107,19 +110,24 @@ export function Documents() {
     : matchingSavedDraft ?? {
       id: "", applicationId, type: docType, language, title: "", sections: [], version: 1, createdAt: ""
     };
-  const displayDraft = previewedVersion ?? activeDraft;
+  const selectedPreview = previewedVersion?.applicationId === applicationId && previewedVersion.type === docType
+    ? previewedVersion : null;
+  const displayDraft = selectedPreview ?? activeDraft;
   const [previewDraft, setPreviewDraft] = useState(displayDraft);
   useEffect(() => {
-    if (previewedVersion) {
+    if (selectedPreview) {
       setPreviewDraft(displayDraft);
       return;
     }
     const timer = window.setTimeout(() => setPreviewDraft(displayDraft), 600);
     return () => window.clearTimeout(timer);
-  }, [displayDraft, previewedVersion]);
+  }, [displayDraft, selectedPreview]);
+  useEffect(() => { setPreviewedVersion(null); }, [applicationId, docType]);
+  const safePreviewDraft = previewDraft.applicationId === applicationId && previewDraft.id === displayDraft.id
+    && previewDraft.type === docType ? previewDraft : displayDraft;
   const previewDocument = useMemo(
-    () => <CvPdf draft={previewDraft} candidateName={candidateName} template={previewDraft.template ?? template} />,
-    [candidateName, previewDraft, template]
+    () => <CvPdf draft={safePreviewDraft} candidateName={candidateName} template={safePreviewDraft.template ?? template} />,
+    [candidateName, safePreviewDraft, template]
   );
   const buildContactLine = (
     trackId: string,
@@ -380,16 +388,35 @@ export function Documents() {
       <PageHeader eyebrow="Document studio" title="Review every word" subtitle="Work on a private draft, then explicitly save a version when it is ready." />
       {generationError && <Alert severity="error" sx={{ mb: 2 }}>{generationError}</Alert>}
       <Box sx={{ borderBottom: 1, borderColor: "divider", mb: 2.5 }}>
-        <Tabs value={workspaceTab} onChange={(_, value: "studio" | "documents") => setWorkspaceTab(value)} aria-label="Document workspace">
+        <Tabs value={workspaceTab} onChange={(_, value: "studio" | "documents") => {
+          const next = new URLSearchParams(searchParams);
+          if (value === "documents") next.set("view", "documents"); else next.delete("view");
+          setSearchParams(next, { replace: true });
+        }} aria-label="Document workspace">
           <Tab value="studio" label="Studio" />
           <Tab value="documents" label={`Documents (${usedDocuments.length})`} />
         </Tabs>
       </Box>
-      {workspaceTab === "studio" ? <Grid container spacing={2.5}>
+      {preserveUnsavedDraft ? <Alert severity="warning">
+        You have unsaved edits for a different application. No draft has been switched.
+        <Stack direction={{ xs: "column", sm: "row" }} sx={{ mt: 1 }} spacing={.5}>
+          {studioApplications.some((item) => item.id === workingDraft.applicationId) &&
+            <Button size="small" onClick={() => openStudio(workingDraft.applicationId)}>Return to unsaved draft</Button>}
+          <Button size="small" onClick={() => { setDirty(false); setPreviewedVersion(null); }}>Discard edits and continue</Button>
+        </Stack>
+      </Alert> :
+      destinationUnavailable ? <Alert severity="info">
+        {loading || (searchParams.get("from") === "quick-draft" && !requestedApplication)
+          ? "Waiting for this application to load."
+          : "This application is no longer available in this view. It may be archived or in a different stage."}
+        <Box sx={{ mt: 1 }}><Button size="small" onClick={() => openStudio()}>Browse applications</Button></Box>
+      </Alert> :
+      workspaceTab === "studio" ? <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, lg: 6 }} sx={{ minWidth: 0 }}><Card><CardContent sx={{ p: 3 }}>
           <TextField id="document-application" name="applicationId" select fullWidth label="Application" value={applicationId} onChange={(event) => {
-            waitForDraftApplication.current = false;
+            if (dirty && !window.confirm("Discard your unsaved changes and switch application?")) return;
             setDirty(false); setPreviewedVersion(null); setApplicationId(event.target.value);
+            if (requestedId !== null) openStudio(event.target.value);
           }} sx={{ mb: 1.5 }}
             helperText={studioApplications.length ? "Only applications still being prepared appear here." : "Add a job, or move an application back to preparation, to generate documents."}>
             {studioApplications.map((application) => <MenuItem key={application.id} value={application.id}>{application.role} · {application.company}</MenuItem>)}
