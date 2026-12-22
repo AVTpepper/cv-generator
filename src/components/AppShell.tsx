@@ -61,7 +61,7 @@ export function AppShell() {
   return (
     <Box sx={{ display: "flex", minHeight: "100vh" }}>
       {mobile ? (
-        <Drawer open={open} onClose={() => setOpen(false)} PaperProps={{ sx: { width: drawerWidth } }}>{drawer}</Drawer>
+        <Drawer open={open} onClose={() => setOpen(false)} PaperProps={{ sx: { width: drawerWidth, maxWidth: "100%" } }}>{drawer}</Drawer>
       ) : (
         <Drawer
           variant="permanent"
@@ -86,7 +86,9 @@ export function AppShell() {
           <Avatar sx={{ ml: 1, width: 34, height: 34, bgcolor: "secondary.main", fontSize: 14 }}>{(user?.displayName || user?.email || "U").slice(0, 2).toUpperCase()}</Avatar>
         </Toolbar>
       </AppBar>
-      <Box component="main" sx={{ flex: 1, width: { md: `calc(100% - ${drawerWidth}px)` }, pt: 10, px: { xs: 2, sm: 3, lg: 5 }, pb: 6 }}>
+      <Box component="main" sx={{ flex: "1 1 0", minWidth: 0, pt: 10, px: { xs: 1.5, sm: 3, lg: 5 }, pb: 6,
+        // Let long imported titles, filenames, and URLs wrap instead of sizing the app.
+        overflowWrap: "anywhere" }}>
         <Outlet />
       </Box>
     </Box>

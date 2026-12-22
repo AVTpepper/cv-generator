@@ -77,7 +77,25 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
           MuiButton: { defaultProps: { disableElevation: true }, styleOverrides: { root: { borderRadius: 10 } } },
           MuiCard: { styleOverrides: { root: { borderRadius: 18, boxShadow: "0 8px 30px rgba(30, 30, 60, .06)" } } },
           MuiTextField: { defaultProps: { size: "small" } },
-          MuiChip: { styleOverrides: { root: { fontWeight: 600 } } }
+          MuiChip: { styleOverrides: { root: { fontWeight: 600, maxWidth: "100%" } } },
+          MuiMenuItem: { styleOverrides: { root: { whiteSpace: "normal", overflowWrap: "anywhere" } } },
+          MuiDialog: { styleOverrides: { paper: ({ theme }) => ({
+            minWidth: 0,
+            overflowWrap: "anywhere",
+            [theme.breakpoints.down("sm")]: { margin: 12, maxWidth: "calc(100% - 24px)" }
+          }) } },
+          MuiDialogActions: { styleOverrides: { root: {
+            flexWrap: "wrap", gap: 8, "& > :not(style) ~ :not(style)": { marginLeft: 0 }
+          } } },
+          MuiAlert: { styleOverrides: { root: ({ theme }) => ({
+            overflowWrap: "anywhere",
+            "& .MuiAlert-message": { minWidth: 0 },
+            [theme.breakpoints.down("sm")]: {
+              flexWrap: "wrap",
+              "& .MuiAlert-message": { flex: "1 1 75%" },
+              "& .MuiAlert-action": { marginRight: 0, paddingLeft: 0 }
+            }
+          }) } }
         }
       }),
     [mode, colors]
